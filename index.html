@@ -1655,6 +1655,9 @@
       canvas.addEventListener('pointerdown', (e) => {
         canvas.setPointerCapture(e.pointerId);
         activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (!state.userInteracted && state.frozen) {
+          state.azim = clamp(state.azim + Math.sin(performance.now() * 0.00055) * 0.22, -1.25, 1.25);
+        }
         state.userInteracted = true;
         state.dragging = true;
         state.lastInteractMs = performance.now();
@@ -1670,7 +1673,7 @@
         const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
         activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activePtrs.size === 1) {
-          state.azim = clamp(state.azim + dx * 0.0055, -1.25, 1.25);
+          state.azim = clamp(state.azim - dx * 0.0055, -1.25, 1.25);
           state.elev = clamp(state.elev + dy * 0.0045, 0.08, 1.15);
         } else if (activePtrs.size === 2) {
           const [a, b] = [...activePtrs.values()];
@@ -1691,7 +1694,8 @@
         e.preventDefault();
         state.userInteracted = true;
         if (state.camMode !== 'orbit') setCamMode('orbit');
-        state.dist = clamp(state.dist + e.deltaY * 0.012, 4.5, 21.0);
+        const zoomScale = e.ctrlKey ? 0.06 : 0.012;
+        state.dist = clamp(state.dist + e.deltaY * zoomScale, 4.5, 21.0);
         state.lastInteractMs = performance.now();
       }, { passive: false });
 
