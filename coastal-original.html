@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Coastal Waves in 3D Micro-Voxels — Interactive WebGL2 Demo (@ottershrine)</title>
+  <meta name="description" content="Turned a 10s handheld phone clip into an orbitable, relightable 3D WebGL2 voxel ocean with Gemini Neon ($0 runtime, <600 KB bundle)." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Coastal Waves in 3.63M 3D Micro-Voxels — Live WebGL2 Demo (@ottershrine)" />
+  <meta property="og:description" content="Turned a 10s handheld phone clip into an orbitable, relightable 3D WebGL2 voxel ocean with Gemini Neon ($0 runtime, <600 KB bundle)." />
+  <meta property="og:url" content="https://ottershrine.github.io/coastal-voxels/" />
+  <meta property="og:image" content="https://ottershrine.github.io/coastal-voxels/preview.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@ottershrine" />
+  <meta name="twitter:creator" content="@ottershrine" />
+  <meta name="twitter:title" content="Coastal Waves in 3.63M 3D Micro-Voxels — Live WebGL2 Demo (@ottershrine)" />
+  <meta name="twitter:description" content="Turned a 10s handheld phone clip into an orbitable, relightable 3D WebGL2 voxel ocean with Gemini Neon ($0 runtime, <600 KB bundle)." />
+  <meta name="twitter:image" content="https://ottershrine.github.io/coastal-voxels/preview.jpg" />
+  <style>
+    :root {
+      --glass-bg: rgba(9, 13, 21, 0.76);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #67e8f9;
+      --amber: #fcd34d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070b12;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      touch-action: none;
+    }
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #gl-canvas:active { cursor: grabbing; }
+
+    /* Loading splash */
+    #loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: radial-gradient(circle at 50% 45%, #111c2b 0%, #070b12 75%);
+      z-index: 30;
+      transition: opacity 0.35s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .loader-title { font-size: 18px; font-weight: 700; letter-spacing: 0.01em; }
+    .loader-sub { font-size: 13px; color: var(--muted); }
+    .loader-bar {
+      width: 210px;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .loader-fill {
+      width: 35%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--cyan), #38bdf8);
+      border-radius: 99px;
+      transition: width 0.25s ease;
+    }
+
+    /* Top bar */
+    .top-bar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 15;
+      pointer-events: none;
+    }
+    .top-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; pointer-events: auto; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 10px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+      pointer-events: auto;
+    }
+    .pill:hover { border-color: rgba(255, 255, 255, 0.32); }
+    .pill .cyan { color: var(--cyan); }
+    .pill .amber { color: var(--amber); }
+    .pill .muted { color: var(--muted); font-weight: 500; }
+    button.pill { cursor: pointer; }
+    #hint-pill { font-size: 12px; color: #cbd5e1; }
+
+    /* Bottom floating glass dock */
+    #dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, calc(100vw - 24px));
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .seg {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .btn.active {
+      background: rgba(103, 232, 249, 0.18);
+      border-color: rgba(103, 232, 249, 0.55);
+      color: #a5f3fc;
+    }
+    .btn.active.sunset {
+      background: rgba(252, 211, 77, 0.18);
+      border-color: rgba(252, 211, 77, 0.55);
+      color: #fde68a;
+    }
+    .btn.standalone {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: var(--text);
+    }
+    .scrub-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 140px;
+    }
+    .scrub-wrap input[type="range"] {
+      flex: 1;
+      accent-color: var(--cyan);
+      cursor: pointer;
+      height: 4px;
+    }
+    .time-readout {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: #cbd5e1;
+      min-width: 38px;
+      text-align: right;
+    }
+
+    /* Method modal */
+    #method-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 14, 0.68);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 25;
+    }
+    #method-modal.open { display: flex; }
+    .modal-card {
+      max-width: 490px;
+      width: 100%;
+      background: #0d131f;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      line-height: 1.5;
+      font-size: 13.5px;
+      color: #e2e8f0;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .modal-head h2 { font-size: 16px; color: #fff; }
+    .modal-card ol { padding-left: 18px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    .modal-card code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; color: var(--cyan); font-size: 12px; }
+    .modal-foot { font-size: 12px; color: var(--muted); border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px; }
+
+    @media (max-width: 600px) {
+      .top-bar { top: 10px; left: 10px; right: 10px; }
+      .pill { padding: 6px 10px; font-size: 12px; }
+      #hint-pill { display: none; }
+      #dock { bottom: 10px; width: calc(100vw - 16px); padding: 8px 10px; gap: 7px; }
+      .btn { padding: 6px 8px; font-size: 11.5px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+
+  <div id="loader">
+    <div class="loader-title">Loading 3D Micro-Voxel Coast…</div>
+    <div class="loader-bar"><div class="loader-fill" id="loader-fill"></div></div>
+    <div class="loader-sub" id="loader-sub">Fetching compressed wave field (&lt;1 MB)</div>
+  </div>
+
+  <div class="top-bar">
+    <div class="top-left">
+      <a class="pill" href="https://x.com/ottershrine" target="_blank" rel="noopener">
+        Built by <span class="cyan">@ottershrine</span> <span class="muted">· $0 WebGL2</span>
+      </a>
+      <a class="pill" href="https://ottershrine.github.io/">← All Labs</a>
+      <button class="pill" id="btn-method">? Method</button>
+    </div>
+    <div class="pill" id="hint-pill">Drag to orbit · Scroll to zoom · <span class="amber" id="vox-stat">…</span></div>
+  </div>
+
+  <div id="dock">
+    <div class="dock-row">
+      <button class="btn standalone active" id="btn-freeze">⏸ Frozen</button>
+      <div class="seg" role="group" aria-label="Lighting mood">
+        <button class="btn" data-mood="overcast" id="mood-overcast">Overcast</button>
+        <button class="btn" data-mood="sunset" id="mood-sunset">Sunset</button>
+        <button class="btn active" data-mood="bio" id="mood-bio">Bioluminescent</button>
+      </div>
+      <div class="seg" role="group" aria-label="Camera mode">
+        <button class="btn active" id="cam-orbit">3D Orbit</button>
+        <button class="btn" id="cam-phone">Phone Cam</button>
+      </div>
+    </div>
+    <div class="dock-row">
+      <div class="scrub-wrap">
+        <input id="scrub" type="range" min="0" max="4.66" step="0.02" value="2.20" />
+        <span class="time-readout" id="time-readout">2.20s</span>
+      </div>
+      <button class="btn standalone" id="btn-quality">Quality: Auto</button>
+    </div>
+  </div>
+
+  <div id="method-modal" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>$0.00 Phone Video → 3D Voxel Pipeline</h2>
+        <button class="btn standalone" id="btn-close-method">Close</button>
+      </div>
+      <ol>
+        <li><strong>Why 3DGS fails here:</strong> A standing handheld pan shifts foreground rocks (<code>-66px</code>) and distant clouds (<code>-61px</code>) almost equally — near-zero translation parallax for SfM.</li>
+        <li><strong>Subpixel pan/tilt tracking:</strong> Track 6 dry-rock patches + horizon edge to recover exact camera <code>yaw</code> and <code>pitch</code>.</li>
+        <li><strong>15th-percentile foam erasure:</strong> Warp frames into a panorama and take the 15th-% darkest pixel at every point — crashing surf disappears, revealing <code>243</code> dark wet boulders.</li>
+        <li><strong>WebGL2 3D DDA raymarcher:</strong> Sculpt cleaved granite + basalt boulders into a <code>384×96×320</code> brick-accelerated <code>TEXTURE_3D</code> alongside curling voxel waves, 6-ray AO, HDR bloom, and 3D spray cubes.</li>
+      </ol>
+      <div class="modal-foot">Built with Gemini Neon · Zero neural nets at runtime · Zero cloud GPUs · Runs live in your browser. <a href="https://x.com/ottershrine" target="_blank" rel="noopener" style="color:var(--cyan);font-weight:600;text-decoration:none;margin-left:6px;">Follow @ottershrine on X →</a></div>
+    </div>
+  </div>
+
+  <script type="module">
+    // Web-optimized micro-voxel volume (builds in <350ms, smooth on laptops & phones)
+    const VX = 384;
+    const VY = 96;
+    const VZ = 320;
+    const VOXEL_SIZE = 0.065;
+    const VOL_ORIGIN = [-10.0, -1.8, 1.0];
+    const VOL_MAX = [
+      VOL_ORIGIN[0] + VX * VOXEL_SIZE,
+      VOL_ORIGIN[1] + VY * VOXEL_SIZE,
+      VOL_ORIGIN[2] + VZ * VOXEL_SIZE,
+    ];
+    const BRICK_SZ = 8;
+    const BX = VX / BRICK_SZ; // 48
+    const BY = VY / BRICK_SZ; // 12
+    const BZ = VZ / BRICK_SZ; // 40
+
+    const MAX_SPRAY = 1050;
+
+    function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+    function mix(a, b, t) { return a + (b - a) * t; }
+    function smoothstep(a, b, x) {
+      const t = clamp((x - a) / (b - a), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+
+    function hash3(x, y, z) {
+      let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647);
+      h = (h ^ (h >>> 13)) * 1274126177;
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    }
+
+    function smoothNoise3(x, y, z) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      const fx = x - ix, fy = y - iy, fz = z - iz;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+      const c000 = hash3(ix, iy, iz), c100 = hash3(ix + 1, iy, iz);
+      const c010 = hash3(ix, iy + 1, iz), c110 = hash3(ix + 1, iy + 1, iz);
+      const c001 = hash3(ix, iy, iz + 1), c101 = hash3(ix + 1, iy, iz + 1);
+      const c011 = hash3(ix, iy + 1, iz + 1), c111 = hash3(ix + 1, iy + 1, iz + 1);
+      const y0 = mix(mix(c000, c100, ux), mix(c010, c110, ux), uy);
+      const y1 = mix(mix(c001, c101, ux), mix(c011, c111, ux), uy);
+      return mix(y0, y1, uz);
+    }
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0; a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function normalize3(v) {
+      const inv = 1.0 / Math.max(1e-8, Math.hypot(v[0], v[1], v[2]));
+      return [v[0] * inv, v[1] * inv, v[2] * inv];
+    }
+
+    function cross3(a, b) {
+      return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    }
+
+    function makeCameraBasis(yaw, pitch) {
+      const sy = Math.sin(yaw), cy = Math.cos(yaw);
+      const sp = Math.sin(pitch), cp = Math.cos(pitch);
+      const right = [cy, 0, -sy];
+      const fwdYaw = [sy, 0, cy];
+      const fwd = [fwdYaw[0] * cp, sp, fwdYaw[2] * cp];
+      const up = [-fwdYaw[0] * sp, cp, -fwdYaw[2] * sp];
+      return { right, up, fwd };
+    }
+
+    function makeLookAtBasis(camPos, target) {
+      const fwd = normalize3([target[0] - camPos[0], target[1] - camPos[1], target[2] - camPos[2]]);
+      const right = normalize3(cross3([0, 1, 0], fwd));
+      const up = normalize3(cross3(fwd, right));
+      return { right, up, fwd };
+    }
+
+    function buildViewProj(camPos, right, up, fwd, tanY, aspect, nearZ, farZ) {
+      const fy = 1.0 / tanY;
+      const fx = fy / aspect;
+      const a = (farZ + nearZ) / (farZ - nearZ);
+      const b = (-2.0 * farZ * nearZ) / (farZ - nearZ);
+      const tx = -(right[0] * camPos[0] + right[1] * camPos[1] + right[2] * camPos[2]);
+      const ty = -(up[0] * camPos[0] + up[1] * camPos[1] + up[2] * camPos[2]);
+      const tz = -(fwd[0] * camPos[0] + fwd[1] * camPos[1] + fwd[2] * camPos[2]);
+      return new Float32Array([
+        fx * right[0], fy * up[0], a * fwd[0], fwd[0],
+        fx * right[1], fy * up[1], a * fwd[1], fwd[1],
+        fx * right[2], fy * up[2], a * fwd[2], fwd[2],
+        fx * tx,       fy * ty,    a * tz + b, tz,
+      ]);
+    }
+
+    function normalizeGraniteColor(rgb, wetness, rng) {
+      const r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const safeL = Math.max(0.08, luma);
+      const warmth = clamp((r - b) / safeL, -0.04, 0.36);
+      const isWet = wetness > 0.25;
+      let targetLuma = isWet
+        ? mix(0.09, 0.15, rng())
+        : mix(0.21, 0.38, clamp((luma - 0.14) / 0.38, 0, 1) * 0.55 + rng() * 0.45);
+
+      let nr, ng, nb;
+      const pick = rng();
+      if (isWet) {
+        nr = 0.99 + warmth * 0.12; ng = 0.99; nb = 0.96 - warmth * 0.10;
+      } else if (pick < 0.55) {
+        const w = clamp(0.09 + warmth * 0.35 + rng() * 0.06, 0.08, 0.19);
+        nr = mix(1.08, 1.14, rng()); ng = mix(0.99, 1.01, rng());
+        nb = clamp(mix(0.82, 0.89, 1.0 - w * 2.0), 0.80, 0.90);
+      } else if (pick < 0.85) {
+        nr = 1.02; ng = 1.00; nb = 0.95;
+      } else if (pick < 0.95) {
+        targetLuma *= 0.82; nr = 1.06; ng = 0.96; nb = 0.87;
+      } else {
+        nr = 0.97; ng = 1.04; nb = 0.88;
+      }
+
+      return [
+        clamp(Math.round(nr * targetLuma * 255), 14, 155),
+        clamp(Math.round(ng * targetLuma * 255), 14, 155),
+        clamp(Math.round(nb * targetLuma * 255), 14, 155),
+      ];
+    }
+
+    function buildRockVolume(meta) {
+      const rockData = new Uint8Array(VX * VY * VZ * 4);
+      const brickData = new Uint8Array(BX * BY * BZ);
+      const rng = mulberry32(20261124);
+
+      const {
+        camPos, fovY, frameWidth: FW, frameHeight: FH,
+        panoWidth: panoW, panoHeight: panoH, panoOffsetX, panoOffsetY,
+        shoreStep, shoreY, wetLineY, boulderSeeds, yaw0, pitch0,
+      } = meta;
+
+      const fPx = (FH * 0.5) / Math.tan((fovY * Math.PI) / 360.0);
+      const basis0 = makeCameraBasis(yaw0, pitch0);
+
+      function getShore(px) {
+        return shoreY[clamp(Math.round(px / shoreStep), 0, shoreY.length - 1)];
+      }
+      function getWetLine(px) {
+        return wetLineY[clamp(Math.round(px / shoreStep), 0, wetLineY.length - 1)];
+      }
+
+      function panoPixelToRay(px, py) {
+        const u0 = px - panoOffsetX, v0 = py - panoOffsetY;
+        const nx0 = (u0 - 0.5 * FW) / fPx, ny0 = (0.5 * FH - v0) / fPx;
+        const rx = basis0.right[0] * nx0 + basis0.up[0] * ny0 + basis0.fwd[0];
+        const ry = basis0.right[1] * nx0 + basis0.up[1] * ny0 + basis0.fwd[1];
+        const rz = basis0.right[2] * nx0 + basis0.up[2] * ny0 + basis0.fwd[2];
+        const inv = 1.0 / Math.hypot(rx, ry, rz);
+        return [rx * inv, ry * inv, rz * inv];
+      }
+
+      function worldToPano(wx, wy, wz) {
+        const dx = wx - camPos[0], dy = wy - camPos[1], dz = wz - camPos[2];
+        const cz = dx * basis0.fwd[0] + dy * basis0.fwd[1] + dz * basis0.fwd[2];
+        if (cz <= 0.1) return null;
+        const cx = dx * basis0.right[0] + dy * basis0.right[1] + dz * basis0.right[2];
+        const cy = dx * basis0.up[0] + dy * basis0.up[1] + dz * basis0.up[2];
+        return [FW * 0.5 + fPx * (cx / cz) + panoOffsetX, FH * 0.5 - fPx * (cy / cz) + panoOffsetY];
+      }
+
+      function setVoxel(ix, iy, iz, r, g, b, wetness) {
+        if (ix < 0 || ix >= VX || iy < 0 || iy >= VY || iz < 0 || iz >= VZ) return;
+        const idx = ((iz * VY + iy) * VX + ix) * 4;
+        rockData[idx] = r; rockData[idx + 1] = g; rockData[idx + 2] = b;
+        rockData[idx + 3] = 1 + clamp(Math.round(wetness * 253), 0, 253);
+      }
+
+      const wetWorldZ = new Float32Array(panoW);
+      const shoreWorldZ = new Float32Array(panoW);
+      for (let px = 0; px < panoW; px++) {
+        const rw = panoPixelToRay(px, getWetLine(px));
+        wetWorldZ[px] = camPos[2] + (rw[1] < -0.04 ? (0.24 - camPos[1]) / rw[1] : 22.0) * rw[2];
+        const rs = panoPixelToRay(px, getShore(px));
+        shoreWorldZ[px] = camPos[2] + (rs[1] < -0.04 ? (0.0 - camPos[1]) / rs[1] : 22.0) * rs[2];
+      }
+
+      function approxWetZ(wx) { return clamp(7.2 - wx * 0.36, 3.2, 11.5); }
+      function approxShoreZ(wx) { return clamp(9.4 - wx * 0.36, 4.6, 13.8); }
+
+      for (let iz = 0; iz < VZ; iz++) {
+        const wz = VOL_ORIGIN[2] + (iz + 0.5) * VOXEL_SIZE;
+        for (let ix = 0; ix < VX; ix++) {
+          const wx = VOL_ORIGIN[0] + (ix + 0.5) * VOXEL_SIZE;
+          const p = worldToPano(wx, 0.25, wz);
+          let zWet, zShore;
+          if (p && p[0] >= 0 && p[0] <= panoW - 1) {
+            const px = clamp(Math.round(p[0]), 0, panoW - 1);
+            zWet = wetWorldZ[px]; zShore = shoreWorldZ[px];
+          } else {
+            zWet = approxWetZ(wx); zShore = approxShoreZ(wx);
+          }
+
+          let coreTopY = -1.6, wet = 1.0;
+          if (wz < zWet + 0.3) {
+            const dIn = clamp((zWet - wz) / Math.max(1.0, zWet - 1.5), 0, 1);
+            coreTopY = mix(-0.46, 0.14, dIn);
+            wet = clamp(1.0 - dIn * 2.2, 0.0, 1.0);
+          } else if (wz < zShore + 0.8) {
+            const tSub = clamp((wz - zWet) / Math.max(0.6, zShore + 0.8 - zWet), 0, 1);
+            coreTopY = mix(-0.48, -0.92, tSub);
+          } else {
+            continue;
+          }
+
+          coreTopY += (hash3(ix >> 1, 7, iz >> 1) - 0.5) * 0.14;
+          const iyMax = Math.floor((coreTopY - VOL_ORIGIN[1]) / VOXEL_SIZE);
+          for (let iy = 0; iy <= Math.min(VY - 1, iyMax); iy++) {
+            const cVar = 14 + Math.round(hash3(ix, iy, iz) * 10);
+            setVoxel(ix, iy, iz, cVar + 2, cVar, cVar - 2, wet);
+          }
+        }
+      }
+
+      function stampCleavedBoulder(cx, cy, cz, rx, ry, rz, baseRgb, wetness, isWetTidal) {
+        const planes = [];
+        for (let k = 0; k < 9; k++) {
+          const theta = (k / 9) * Math.PI * 2 + (rng() - 0.5) * 0.6;
+          const zDir = rng() * 1.45 - 0.65;
+          const rHor = Math.sqrt(Math.max(0.08, 1 - zDir * zDir));
+          planes.push([rHor * Math.cos(theta), zDir, rHor * Math.sin(theta), 0.64 + rng() * 0.30]);
+        }
+        const tiltAng = rng() * Math.PI * 2;
+        const tiltSin = mix(0.36, 0.78, rng());
+        planes.push([tiltSin * Math.cos(tiltAng), Math.sqrt(1 - tiltSin * tiltSin), tiltSin * Math.sin(tiltAng), isWetTidal ? 0.84 : 0.68 + rng() * 0.16]);
+
+        const maxR = Math.max(rx, ry, rz) * 1.15;
+        const ix0 = Math.max(0, Math.floor((cx - maxR - VOL_ORIGIN[0]) / VOXEL_SIZE));
+        const ix1 = Math.min(VX - 1, Math.ceil((cx + maxR - VOL_ORIGIN[0]) / VOXEL_SIZE));
+        const iy0 = Math.max(0, Math.floor((cy - maxR - VOL_ORIGIN[1]) / VOXEL_SIZE));
+        const iy1 = Math.min(VY - 1, Math.ceil((cy + maxR - VOL_ORIGIN[1]) / VOXEL_SIZE));
+        const iz0 = Math.max(0, Math.floor((cz - maxR - VOL_ORIGIN[2]) / VOXEL_SIZE));
+        const iz1 = Math.min(VZ - 1, Math.ceil((cz + maxR - VOL_ORIGIN[2]) / VOXEL_SIZE));
+
+        const invRx = 1 / rx, invRy = 1 / ry, invRz = 1 / rz;
+        const grainSeed = Math.floor(rng() * 10000);
+        const hueWarm = 0.96 + rng() * 0.10, hueCool = 0.95 + rng() * 0.08;
+
+        for (let iz = iz0; iz <= iz1; iz++) {
+          const wz = VOL_ORIGIN[2] + (iz + 0.5) * VOXEL_SIZE, qz = (wz - cz) * invRz;
+          for (let iy = iy0; iy <= iy1; iy++) {
+            const wy = VOL_ORIGIN[1] + (iy + 0.5) * VOXEL_SIZE, qy = (wy - cy) * invRy;
+            for (let ix = ix0; ix <= ix1; ix++) {
+              const wx = VOL_ORIGIN[0] + (ix + 0.5) * VOXEL_SIZE, qx = (wx - cx) * invRx;
+              if (qx * qx + qy * qy + qz * qz > 1.25) continue;
+
+              let maxD = -10.0;
+              for (let k = 0; k < planes.length; k++) {
+                const p = planes[k];
+                const d = qx * p[0] + qy * p[1] + qz * p[2] - p[3];
+                if (d > maxD) maxD = d;
+              }
+              if (maxD > 0.08) continue;
+
+              const rockWave = (smoothNoise3(wx * 2.8 + grainSeed * 0.1, wy * 2.8, wz * 2.8) - 0.5) * 0.08;
+              if (maxD + rockWave > 0.0) continue;
+
+              const speck = (hash3(ix * 3 + grainSeed, iy * 5, iz * 7) - 0.5) * 0.08;
+              const shade = (qy > 0.25 && wetness < 0.25 ? 1.06 : 1.0) * (1.0 + speck);
+              const localWet = clamp(Math.max(wetness, smoothstep(0.45, -0.05, wy) * (isWetTidal ? 1.0 : 0.72)), 0, 1);
+              setVoxel(
+                ix, iy, iz,
+                clamp(Math.round(baseRgb[0] * hueWarm * shade), 8, 170),
+                clamp(Math.round(baseRgb[1] * shade), 8, 170),
+                clamp(Math.round(baseRgb[2] * hueCool * shade), 8, 170),
+                localWet
+              );
+            }
+          }
+        }
+      }
+
+      const placedSeeds = [];
+      for (const s of boulderSeeds) {
+        const ray = panoPixelToRay(s.panoX, s.panoY);
+        if (ray[1] >= -0.04) continue;
+        const wlY = getWetLine(s.panoX);
+        const isWetTidal = s.wetness > 0.22 || s.panoY < wlY;
+        const targetY = isWetTidal
+          ? mix(-0.04, 0.34, clamp(1.0 - s.wetness * 0.75, 0, 1)) + (rng() - 0.35) * 0.16
+          : 0.26 + clamp((s.panoY - wlY) / Math.max(20, panoH - wlY), 0, 1) * 0.96 + (rng() - 0.5) * 0.28;
+
+        const t = (targetY - camPos[1]) / ray[1];
+        if (t < 1.6 || t > 18.5) continue;
+        const bx = camPos[0] + t * ray[0], by = camPos[1] + t * ray[1], bz = camPos[2] + t * ray[2];
+        if (bx < VOL_ORIGIN[0] + 0.3 || bx > VOL_MAX[0] - 0.3) continue;
+        if (bz < VOL_ORIGIN[2] + 0.3 || bz > VOL_MAX[2] - 0.5) continue;
+
+        const baseRadius = s.radius * (0.44 + t * 0.048);
+        const rx = baseRadius * (isWetTidal ? mix(0.62, 0.88, rng()) : mix(0.76, 1.12, rng()));
+        const ry = baseRadius * (isWetTidal ? mix(0.82, 1.24, rng()) : mix(0.84, 1.28, rng()));
+        const rz = baseRadius * (isWetTidal ? mix(0.62, 0.88, rng()) : mix(0.74, 1.08, rng()));
+        const normRgb = normalizeGraniteColor(s.sampleRgb, s.wetness, rng);
+
+        placedSeeds.push({ bx, by: by - ry * 0.28, bz, rx, ry, rz, normRgb, wetness: s.wetness, isWetTidal, t });
+      }
+
+      for (let k = 0; k < 95 && placedSeeds.length > 0; k++) {
+        const ref = placedSeeds[Math.floor(rng() * placedSeeds.length)];
+        if (ref.isWetTidal) continue;
+        const angle = rng() * Math.PI * 2, dist = (0.42 + rng() * 0.45) * Math.max(ref.rx, ref.rz);
+        const bx = ref.bx + Math.cos(angle) * dist, bz = ref.bz + Math.sin(angle) * dist, by = ref.by - 0.12 - rng() * 0.18;
+        if (bx < VOL_ORIGIN[0] + 0.3 || bx > VOL_MAX[0] - 0.3 || bz < VOL_ORIGIN[2] + 0.3 || bz > VOL_MAX[2] - 0.5) continue;
+        const r = mix(0.20, 0.36, rng());
+        placedSeeds.push({
+          bx, by, bz, rx: r * (0.9 + rng() * 0.3), ry: r * (0.65 + rng() * 0.3), rz: r * (0.9 + rng() * 0.3),
+          normRgb: ref.normRgb, wetness: clamp(ref.wetness + 0.15, 0, 1), isWetTidal: false, t: ref.t + 0.2,
+        });
+      }
+
+      for (let k = 0; k < 60; k++) {
+        const wx = k < 30 ? mix(-9.5, -4.4, rng()) : mix(6.8, 13.8, rng());
+        const zWet = approxWetZ(wx), zShore = approxShoreZ(wx), isWetTidal = rng() < 0.34;
+        const wz = isWetTidal ? mix(zWet + 0.2, zShore + 0.5, rng()) : mix(1.8, zWet - 0.1, rng());
+        const wy = isWetTidal ? mix(-0.02, 0.30, rng()) : mix(0.22, 1.05, clamp((zWet - wz) / Math.max(1.5, zWet - 1.8), 0, 1)) + (rng() - 0.5) * 0.22;
+        const wet = isWetTidal ? mix(0.45, 0.95, rng()) : 0.0;
+        const baseRadius = mix(0.44, 0.72, rng());
+        const normRgb = normalizeGraniteColor([122 + (rng() - 0.5) * 35, 112 + (rng() - 0.5) * 25, 96 + (rng() - 0.5) * 25], wet, rng);
+        placedSeeds.push({
+          bx: wx, by: wy - baseRadius * 0.25, bz: wz,
+          rx: baseRadius * (isWetTidal ? mix(0.65, 0.9, rng()) : mix(0.8, 1.15, rng())),
+          ry: baseRadius * mix(0.82, 1.22, rng()),
+          rz: baseRadius * (isWetTidal ? mix(0.65, 0.9, rng()) : mix(0.8, 1.15, rng())),
+          normRgb, wetness: wet, isWetTidal, t: Math.hypot(wx, wy - 2.8, wz),
+        });
+      }
+
+      placedSeeds.sort((a, b) => b.t - a.t);
+      for (const b of placedSeeds) stampCleavedBoulder(b.bx, b.by, b.bz, b.rx, b.ry, b.rz, b.normRgb, b.wetness, b.isWetTidal);
+
+      let solidCount = 0;
+      for (let bz = 0; bz < BZ; bz++) {
+        for (let by = 0; by < BY; by++) {
+          for (let bx = 0; bx < BX; bx++) {
+            let hasAny = 0;
+            const z0 = bz * BRICK_SZ, y0 = by * BRICK_SZ, x0 = bx * BRICK_SZ;
+            for (let dz = 0; dz < BRICK_SZ; dz++) {
+              for (let dy = 0; dy < BRICK_SZ; dy++) {
+                const rowBase = (((z0 + dz) * VY + (y0 + dy)) * VX + x0) * 4;
+                for (let dx = 0; dx < BRICK_SZ; dx++) {
+                  if (rockData[rowBase + dx * 4 + 3] > 0) { hasAny = 255; solidCount++; }
+                }
+              }
+            }
+            brickData[(bz * BY + by) * BX + bx] = hasAny;
+          }
+        }
+      }
+
+      return { rockData, brickData, boulderCount: placedSeeds.length, solidCount };
+    }
+
+    function extendRightFlankWaves(meta, waveField) {
+      const { nFrames, fps, gridBounds } = meta;
+      const { nx, nz, xMin, xMax, zMin, zMax } = gridBounds;
+      const cells = nx * nz;
+      const freezeTime = meta.peakFrozenLoopTime ?? 4.20;
+      const wavelength = 6.8;
+
+      for (let f = 0; f < nFrames; f++) {
+        const t = f / fps;
+        const shift = (t - freezeTime) * 1.35;
+        const base = f * cells * 4;
+
+        for (let gz = 0; gz < nz; gz++) {
+          const wz = zMin + ((gz + 0.5) / nz) * (zMax - zMin);
+          const zEnv1 = smoothstep(9.0, 11.4, wz) * smoothstep(17.8, 15.2, wz);
+          const zEnv2 = smoothstep(16.2, 18.0, wz) * smoothstep(23.2, 20.8, wz);
+
+          for (let gx = 0; gx < nx; gx++) {
+            const wx = xMin + ((gx + 0.5) / nx) * (xMax - xMin);
+            if (wx <= -0.8) continue;
+
+            const rightMask = smoothstep(1.6, 4.2, wx) * smoothstep(16.2, 13.6, wx);
+            const offMask = smoothstep(-0.8, 2.8, wx) * smoothstep(16.2, 13.8, wx);
+            if (rightMask <= 0.001 && offMask <= 0.001) continue;
+
+            let foamAdd = 0, crestAdd = 0, frontAdd = 0, wetAdd = 0;
+
+            if (rightMask > 0.001 && zEnv1 > 0.001) {
+              const z0 =
+                13.8 - 0.16 * (wx - 2.2) +
+                Math.sin(wx * 0.55 + 0.5) * 0.95 +
+                Math.cos(wx * 1.18 - 0.7) * 0.45;
+              const rawD1 = wz - z0 + shift;
+              const dz1 = (((rawD1 + wavelength * 0.5) % wavelength) + wavelength) % wavelength - wavelength * 0.5;
+              const lobe1 = clamp(
+                0.55 + 0.30 * Math.sin(wx * 0.88 + 0.4) +
+                0.22 * Math.sin(wx * 1.73 - 1.1 + t * 0.25) +
+                0.14 * Math.cos(wx * 2.9 + wz * 0.5),
+                0.22, 1.0
+              );
+              const m1 = rightMask * zEnv1;
+              const crest1 = Math.exp(-Math.pow(dz1 / 1.15, 2)) * lobe1 * 0.94 * m1;
+              const foam1 = Math.exp(-Math.pow((dz1 - 0.45) / 1.55, 2)) * (0.68 + 0.32 * lobe1) * 0.92 * m1;
+              const front1 = Math.exp(-Math.pow((dz1 + 0.55) / 0.72, 2)) * lobe1 * 0.68 * m1;
+              const wet1 = Math.max(foam1, crest1 * 0.85);
+              foamAdd = Math.max(foamAdd, foam1);
+              crestAdd = Math.max(crestAdd, crest1);
+              frontAdd = Math.max(frontAdd, front1);
+              wetAdd = Math.max(wetAdd, wet1);
+            }
+
+            const washEnv = smoothstep(4.6, 6.2, wz) * smoothstep(12.2, 9.6, wz) * rightMask;
+            if (washEnv > 0.001) {
+              const washPat = clamp(
+                0.50 + 0.28 * Math.sin(wx * 0.75 + wz * 0.65 + t * 0.7) +
+                0.22 * Math.cos(wx * 1.45 - wz * 0.9 + 1.2),
+                0.0, 1.0
+              );
+              foamAdd = Math.max(foamAdd, washEnv * washPat * 0.48);
+              crestAdd = Math.max(crestAdd, washEnv * washPat * 0.34);
+              frontAdd = Math.max(frontAdd, washEnv * smoothstep(0.65, 0.95, washPat) * 0.18);
+              wetAdd = Math.max(wetAdd, washEnv * (0.40 + 0.25 * washPat));
+            }
+
+            if (offMask > 0.001 && zEnv2 > 0.001) {
+              const z2 =
+                19.4 - 0.12 * wx +
+                Math.sin(wx * 0.48 - 1.0) * 0.85 +
+                Math.cos(wx * 1.05 + 0.6) * 0.40;
+              const rawD2 = wz - z2 + shift;
+              const dz2 = (((rawD2 + wavelength * 0.5) % wavelength) + wavelength) % wavelength - wavelength * 0.5;
+              const lobe2 = clamp(
+                0.48 + 0.34 * Math.sin(wx * 0.78 - 1.2) +
+                0.24 * Math.cos(wx * 1.62 + 0.7 - t * 0.22),
+                0.15, 1.0
+              );
+              const m2 = offMask * zEnv2;
+              const crest2 = Math.exp(-Math.pow(dz2 / 1.10, 2)) * lobe2 * 0.78 * m2;
+              const foam2 = Math.exp(-Math.pow((dz2 - 0.40) / 1.45, 2)) * (0.60 + 0.40 * lobe2) * 0.78 * m2;
+              const front2 = Math.exp(-Math.pow((dz2 + 0.50) / 0.70, 2)) * lobe2 * 0.52 * m2;
+              const wet2 = Math.max(foam2, crest2 * 0.80);
+              foamAdd = Math.max(foamAdd, foam2);
+              crestAdd = Math.max(crestAdd, crest2);
+              frontAdd = Math.max(frontAdd, front2);
+              wetAdd = Math.max(wetAdd, wet2);
+            }
+
+            if (wetAdd > 0.002 || foamAdd > 0.002 || crestAdd > 0.002) {
+              const idx = base + (gz * nx + gx) * 4;
+              waveField[idx]     = Math.max(waveField[idx],     Math.min(255, Math.round(foamAdd * 255)));
+              waveField[idx + 1] = Math.max(waveField[idx + 1], Math.min(255, Math.round(crestAdd * 255)));
+              waveField[idx + 2] = Math.max(waveField[idx + 2], Math.min(255, Math.round(frontAdd * 255)));
+              waveField[idx + 3] = Math.max(waveField[idx + 3], Math.min(255, Math.round(wetAdd * 255)));
+            }
+          }
+        }
+      }
+    }
+
+    function simulateSprayFrames(meta, waveField) {
+      const { nFrames, fps, gridBounds } = meta;
+      const { nx, nz, xMin, xMax, zMin, zMax } = gridBounds;
+      const cells = nx * nz;
+      const rng = mulberry32(88421);
+      const particles = [];
+      const framesData = new Array(nFrames);
+      const dt = 1.0 / fps;
+
+      // Pre-warm 15 frames from frame 0 so spray loops seamlessly too
+      for (let pass = 0; pass < 2; pass++) {
+        for (let f = 0; f < nFrames; f++) {
+          const base = f * cells * 4;
+          for (let gz = 2; gz < nz - 10; gz += 2) {
+            const wz = zMin + ((gz + 0.5) / nz) * (zMax - zMin);
+            if (wz > 21.8 || wz < 4.4) continue;
+            for (let gx = 4; gx < nx - 4; gx += 2) {
+              const idx = base + (gz * nx + gx) * 4;
+              const foam = waveField[idx] / 255.0;
+              const crest = waveField[idx + 1] / 255.0;
+              const front = waveField[idx + 2] / 255.0;
+              const isCrestBreak = front > 0.24 && crest > 0.42;
+              const isRockSlam = wz < 9.2 && front > 0.18 && foam > 0.42;
+              const wxBase = xMin + ((gx + 0.5) / nx) * (xMax - xMin);
+              const spawnProb = (wxBase > 3.2 || wz > 16.5) ? 0.24 : 0.34;
+              if ((isCrestBreak || isRockSlam) && particles.length < MAX_SPRAY && rng() < spawnProb) {
+                const wx = wxBase + (rng() - 0.5) * 0.28;
+                const startY = 0.18 + crest * 0.58 + rng() * 0.14;
+                const burst = 2 + (rng() > 0.4 ? 1 : 0);
+                for (let c = 0; c < burst && particles.length < MAX_SPRAY; c++) {
+                  particles.push({
+                    x: wx + (rng() - 0.5) * 0.24, y: startY + rng() * 0.10, z: wz + (rng() - 0.5) * 0.24,
+                    vx: (rng() - 0.52) * 1.25, vy: 1.85 + (front + crest) * 1.7 + rng() * 1.35, vz: -(1.25 + front * 2.1 + rng() * 0.9),
+                    size: 0.048 + rng() * 0.044, age: 0, maxAge: 0.42 + rng() * 0.48, shade: 0.90 + rng() * 0.10,
+                  });
+                }
+              }
+            }
+          }
+
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.age += dt;
+            if (p.age >= p.maxAge || p.y < -0.25) { particles.splice(i, 1); continue; }
+            p.vy -= 9.8 * dt; p.vx *= 0.992; p.vz *= 0.992;
+            p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+          }
+
+          if (pass === 1) {
+            const arr = new Float32Array(particles.length * 5);
+            for (let i = 0; i < particles.length; i++) {
+              const p = particles[i];
+              const life = 1.0 - p.age / p.maxAge;
+              arr[i * 5] = p.x; arr[i * 5 + 1] = p.y; arr[i * 5 + 2] = p.z;
+              arr[i * 5 + 3] = p.size * (0.45 + 0.55 * Math.sin(clamp(life * 1.25, 0, 1) * Math.PI * 0.5));
+              arr[i * 5 + 4] = p.shade;
+            }
+            framesData[f] = arr;
+          }
+        }
+      }
+      return framesData;
+    }
+
+    function compileShader(gl, type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    }
+
+    function linkProgram(gl, vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      return p;
+    }
+
+    const FULLSCREEN_VS = `#version 300 es
+    out vec2 vUv;
+    void main() {
+      vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+      vUv = pos * 0.5 + 0.5;
+      gl_Position = vec4(pos, 0.0, 1.0);
+    }`;
+
+    const RAYMARCH_FS = `#version 300 es
+    precision highp float;
+    precision highp sampler3D;
+
+    in vec2 vUv;
+    out vec4 fragColor;
+
+    uniform vec3 uCamPos, uCamRight, uCamUp, uCamFwd;
+    uniform float uTanY, uAspect;
+    uniform mat4 uViewProj;
+    uniform vec3 uVolOrigin, uVolMax;
+    uniform float uVoxelSize;
+    uniform ivec3 uVolDim, uBrickDim;
+    uniform vec4 uGridBounds;
+    uniform float uTime, uFrameFrac, uSunsetMix, uBioMix;
+
+    uniform sampler3D uRockTex, uBrickTex;
+    uniform sampler2D uWavePrevTex, uWaveNextTex, uSkyTex;
+
+    const float MAX_WAVE_Y = 1.25;
+    const float MAX_SCENE_Y = 1.85;
+    const vec3 SUN_DIR = normalize(vec3(-0.42, 0.28, 0.86));
+    const vec3 MOON_DIR = normalize(vec3(0.32, 0.48, 0.82));
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+    float hash13(vec3 p3) {
+      p3 = fract(p3 * 0.1031);
+      p3 += dot(p3, p3.zyx + 31.32);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+    float valueNoise2(vec2 p) {
+      vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+                 mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+    float fbm2(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 3; i++) { v += a * valueNoise2(p); p = p * 2.04 + vec2(17.1, 31.7); a *= 0.5; }
+      return v;
+    }
+    float foamWebNoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      float d1 = 8.0, d2 = 8.0;
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 g = vec2(float(x), float(y));
+          vec2 r = g + vec2(hash12(i + g), hash12(i + g + vec2(19.3, 47.1))) - f;
+          float d = dot(r, r);
+          if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+        }
+      }
+      return sqrt(d2) - sqrt(d1);
+    }
+    vec4 sampleWaveField(vec2 xz) {
+      vec2 uv = vec2(
+        clamp((xz.x - uGridBounds.x) / (uGridBounds.y - uGridBounds.x), 0.0, 1.0),
+        clamp((xz.y - uGridBounds.z) / (uGridBounds.w - uGridBounds.z), 0.0, 1.0)
+      );
+      vec4 w = mix(texture(uWavePrevTex, uv), texture(uWaveNextTex, uv), uFrameFrac);
+      float ex = smoothstep(uGridBounds.x - 1.5, uGridBounds.x + 0.5, xz.x) *
+                 smoothstep(uGridBounds.y + 1.5, uGridBounds.y - 0.5, xz.x);
+      float ez = smoothstep(uGridBounds.w + 2.0, uGridBounds.w - 1.0, xz.y);
+      return w * ex * ez;
+    }
+    float evalSwellHeight(vec2 xz, float t) {
+      float s1 = sin(xz.y * 0.62 + t * 1.65 + sin(xz.x * 0.24) * 1.1) * 0.095;
+      float s2 = sin(xz.y * 1.28 + xz.x * 0.34 + t * 2.25) * 0.048;
+      float s3 = (valueNoise2(xz * vec2(0.45, 0.85) + vec2(0.0, t * 0.95)) - 0.5) * 0.095;
+      return s1 + s2 + s3 - 0.04;
+    }
+    struct WaterEval {
+      float surfaceY, baseWaterY, foam, crest, front, wet, wallMask, curlBot, curlTop;
+      bool hasCurl;
+    };
+    WaterEval evalWaterColumn(vec2 xz) {
+      WaterEval w;
+      vec4 wf = sampleWaveField(xz);
+      w.foam = wf.r; w.crest = wf.g; w.front = wf.b; w.wet = wf.a;
+      float swell = evalSwellHeight(xz, uTime);
+      float foamBump = (fbm2(xz * 3.0 + vec2(0.15, uTime * 1.65)) - 0.38) * 0.28 * smoothstep(0.18, 0.85, w.foam);
+      w.baseWaterY = swell + w.crest * 0.50 + w.front * 0.20;
+      w.surfaceY = w.baseWaterY + max(0.0, foamBump) + w.foam * 0.13;
+      w.hasCurl = false; w.wallMask = 0.0; w.curlBot = 10.0; w.curlTop = -10.0;
+      if (xz.y > 4.5 && xz.y < 21.5) {
+        vec4 ahead = sampleWaveField(xz + vec2(0.08, 0.36));
+        w.wallMask = (xz.y > 9.0) ? clamp((ahead.g - w.crest - 0.015) * 8.5, 0.0, 1.0) : 0.0;
+        if (ahead.g > 0.36 && ahead.b > 0.18) {
+          float aheadY = evalSwellHeight(xz + vec2(0.08, 0.36), uTime) + ahead.g * 0.52 + ahead.b * 0.22;
+          w.curlTop = aheadY + 0.05 + 0.12 * ahead.r;
+          w.curlBot = aheadY - 0.13;
+          if (w.curlBot > w.surfaceY + 0.04) w.hasCurl = true;
+        }
+      }
+      return w;
+    }
+    vec3 getFogHorizonColor() {
+      float dayW = max(0.0, 1.0 - uSunsetMix - uBioMix);
+      return vec3(0.66, 0.69, 0.72) * dayW + vec3(0.96, 0.52, 0.28) * uSunsetMix + vec3(0.03, 0.075, 0.145) * uBioMix;
+    }
+    vec3 evalSkyAndClouds(vec3 rd, out float hitDist) {
+      hitDist = 900.0;
+      float elev = clamp(rd.y, 0.0, 1.0), dayW = max(0.0, 1.0 - uSunsetMix - uBioMix);
+      float skyU = clamp(0.5 + atan(rd.x, max(0.05, rd.z)) * 1.15, 0.0, 1.0);
+      float skyV = clamp(1.0 - elev / 0.56, 0.0, 1.0);
+      vec3 skyRef = mix(texture(uSkyTex, vec2(skyU, skyV)).rgb, texture(uSkyTex, (floor(vec2(skyU * 48.0, skyV * 28.0)) + 0.5) / vec2(48.0, 28.0)).rgb, 0.55);
+      vec3 dayBase = mix(mix(vec3(0.66, 0.69, 0.72), vec3(0.76, 0.79, 0.82), smoothstep(0.0, 0.14, elev)), vec3(0.84, 0.87, 0.90), smoothstep(0.14, 0.52, elev));
+      dayBase *= mix(0.76, 1.15, clamp((dot(skyRef, vec3(0.299, 0.587, 0.114)) - 0.64) * 3.8 + 0.5, 0.0, 1.0));
+
+      vec3 sunBase = mix(mix(vec3(1.10, 0.54, 0.25), vec3(0.78, 0.42, 0.45), smoothstep(0.0, 0.18, elev)), vec3(0.16, 0.22, 0.40), smoothstep(0.16, 0.58, elev));
+      sunBase += vec3(1.15, 0.52, 0.18) * pow(max(0.0, dot(rd, SUN_DIR)), 10.0) * 0.65;
+      sunBase += vec3(2.8, 1.85, 0.95) * smoothstep(0.9965, 0.9992, dot(rd, SUN_DIR));
+
+      vec3 bioBase = mix(vec3(0.03, 0.075, 0.145), vec3(0.012, 0.025, 0.062), smoothstep(0.0, 0.45, elev));
+      bioBase += vec3(0.12, 0.22, 0.34) * pow(max(0.0, dot(rd, MOON_DIR)), 16.0) * 0.55;
+      bioBase += vec3(1.2, 1.35, 1.5) * smoothstep(0.9982, 0.9995, dot(rd, MOON_DIR));
+      if (elev > 0.04) {
+        float sh = hash12(floor(vec2(atan(rd.x, rd.z), elev) * 145.0));
+        if (sh > 0.991) bioBase += vec3(0.45, 0.65, 0.90) * ((sh - 0.991) / 0.009) * smoothstep(0.04, 0.18, elev) * 0.85;
+      }
+
+      vec3 col = dayBase * dayW + sunBase * uSunsetMix + bioBase * uBioMix;
+      if (rd.y <= 0.008) return getFogHorizonColor();
+
+      for (int layer = 0; layer < 2; layer++) {
+        float planeY = (layer == 0) ? 18.0 : 34.0;
+        float t = (planeY - uCamPos.y) / max(0.012, rd.y);
+        if (t > 18.0 && t < 580.0) {
+          vec3 p = uCamPos + rd * t;
+          float voxScale = (layer == 0) ? 2.8 : 4.5;
+          vec2 cellXZ = floor((p.xz + vec2(uTime * 1.0, 0.0)) / vec2(voxScale * 3.4, voxScale * 0.75));
+          float n = fbm2(cellXZ * (layer == 0 ? 0.095 : 0.062) + vec2(float(layer) * 11.3, 2.7));
+          float bandDensity = smoothstep(0.36, 0.58, n);
+          float distFade = smoothstep(540.0, 75.0, t) * smoothstep(0.012, 0.065, rd.y);
+          float cMix = smoothstep(0.36, 0.60, n);
+          vec3 dayCloud = (layer == 0) ? mix(vec3(0.55, 0.59, 0.63), vec3(0.86, 0.89, 0.92), cMix) : mix(vec3(0.62, 0.66, 0.71), vec3(0.90, 0.92, 0.95), cMix);
+          vec3 sunCloud = (layer == 0) ? mix(vec3(1.08, 0.58, 0.28), vec3(0.34, 0.24, 0.36), cMix) : mix(vec3(0.92, 0.48, 0.32), vec3(0.24, 0.21, 0.34), cMix);
+          vec3 bioCloud = mix(vec3(0.025, 0.045, 0.095), vec3(0.08, 0.14, 0.22), cMix);
+          col = mix(col, dayCloud * dayW + sunCloud * uSunsetMix + bioCloud * uBioMix, bandDensity * distFade * (layer == 0 ? 0.82 : 0.62) * mix(1.0, 0.72, uBioMix));
+        }
+      }
+      return col;
+    }
+    float evalRockCornerAO(ivec3 hitCell, vec3 normal) {
+      ivec3 n = ivec3(round(normal)), airCell = hitCell + n;
+      ivec3 t1 = abs(n.x) > 0 ? ivec3(0, 1, 0) : ivec3(1, 0, 0);
+      ivec3 t2 = abs(n.z) > 0 ? ivec3(0, 1, 0) : ivec3(0, 0, 1);
+      float occ = 0.0;
+      for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+          if (i == 0 && j == 0) continue;
+          ivec3 c = airCell + t1 * i + t2 * j;
+          if (all(greaterThanEqual(c, ivec3(0))) && all(lessThan(c, uVolDim))) {
+            if (texelFetch(uRockTex, c, 0).a > 0.0) occ += (abs(i) + abs(j) == 1) ? 1.0 : 0.6;
+          }
+        }
+      }
+      return clamp(1.0 - occ * 0.115, 0.22, 1.0);
+    }
+    float evalRockHemisphereAO(vec3 hitPos, vec3 normal) {
+      vec3 upRef = abs(normal.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+      vec3 tan1 = normalize(cross(upRef, normal)), tan2 = cross(normal, tan1);
+      const vec3 dirs[6] = vec3[6](vec3(0.55,0.25,0.79), vec3(-0.55,0.25,0.79), vec3(0.25,0.58,0.77), vec3(-0.25,-0.58,0.77), vec3(0.70,-0.35,0.62), vec3(-0.70,-0.35,0.62));
+      float hitSum = 0.0;
+      vec3 origin = (hitPos + normal * (uVoxelSize * 0.55) - uVolOrigin) / uVoxelSize;
+      for (int r = 0; r < 6; r++) {
+        vec3 d = normalize(tan1 * dirs[r].x + tan2 * dirs[r].y + normal * dirs[r].z), p = origin;
+        float blocked = 0.0;
+        for (int s = 1; s <= 6; s++) {
+          p += d * 0.95;
+          ivec3 c = ivec3(floor(p));
+          if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uVolDim))) break;
+          if (texelFetch(uRockTex, c, 0).a > 0.0) { blocked = 1.0 - float(s - 1) * 0.12; break; }
+        }
+        hitSum += blocked;
+      }
+      return clamp(1.0 - (hitSum / 6.0) * 0.82, 0.14, 1.0);
+    }
+    float evalDirectionalRockShadow(vec3 hitPos, vec3 normal, vec3 lightDir) {
+      vec3 origin = (hitPos + normal * (uVoxelSize * 0.72) - uVolOrigin) / uVoxelSize;
+      float tAccum = 0.0;
+      for (int s = 1; s <= 12; s++) {
+        tAccum += (s <= 5) ? 0.65 : 1.15;
+        ivec3 c = ivec3(floor(origin + lightDir * tAccum));
+        if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uVolDim))) break;
+        if (texelFetch(uRockTex, c, 0).a > 0.0) return 0.26;
+      }
+      return 1.0;
+    }
+    vec3 evalBioRockGlow(vec3 worldPos, vec3 normal, float wet) {
+      if (uBioMix <= 0.01) return vec3(0.0);
+      vec4 wf0 = sampleWaveField(worldPos.xz), wfZ = sampleWaveField(worldPos.xz + vec2(0.0, 0.95));
+      vec4 wfL = sampleWaveField(worldPos.xz + vec2(-0.85, 0.35)), wfR = sampleWaveField(worldPos.xz + vec2(0.85, 0.35));
+      float glow = max(max(wf0.r, wfZ.r), max(wfL.r, wfR.r));
+      float heightFade = smoothstep(1.25, -0.05, worldPos.y);
+      float facing = 0.45 + 0.55 * max(0.0, dot(normal, normalize(vec3(0.0, 0.25, 0.97))));
+      return vec3(0.06, 0.72, 1.08) * glow * heightFade * facing * (0.30 + 0.90 * wet) * uBioMix;
+    }
+    bool traceDistantOcean(vec3 ro, vec3 rd, float tStart, out vec3 outColor, out vec3 outHitPos) {
+      outColor = vec3(0.0); outHitPos = ro + rd * 360.0;
+      if (rd.y >= 0.004) return false;
+      float dayW = max(0.0, 1.0 - uSunsetMix - uBioMix);
+      float t = max(tStart, 0.05);
+      if (ro.y > 0.95 && rd.y < -0.002) t = max(t, (0.95 - ro.y) / rd.y);
+      for (int i = 0; i < 120; i++) {
+        vec3 p = ro + rd * t;
+        if (t > 360.0 || p.y < -1.2) break;
+        float distPast = max(0.0, t - 16.0);
+        float lodStepXZ = 0.065 * (1.0 + distPast * 0.042), lodStepY = 0.048 * (1.0 + distPast * 0.014);
+        vec2 qXZ = (floor(p.xz / lodStepXZ) + 0.5) * lodStepXZ;
+        float h = evalSwellHeight(qXZ, uTime), foamVal = 0.0;
+        if (p.x > -12.0 && p.x < 17.0 && p.z > 3.0 && p.z < 31.5) {
+          vec4 wf = sampleWaveField(qXZ); foamVal = wf.r;
+          h += wf.g * 0.50 + wf.b * 0.20 + wf.r * 0.13;
+        }
+        float qH = floor(h / lodStepY) * lodStepY;
+        if (p.y <= qH) {
+          vec3 pPrev = ro + rd * max(tStart, t - lodStepXZ * 0.45);
+          outHitPos = p;
+          vec2 eps = vec2(lodStepXZ * 1.1, 0.0);
+          vec3 gradN = normalize(vec3(-(evalSwellHeight(qXZ + eps.xy, uTime) - evalSwellHeight(qXZ - eps.xy, uTime)), 2.0 * lodStepXZ, -(evalSwellHeight(qXZ + eps.yx, uTime) - evalSwellHeight(qXZ - eps.yx, uTime))));
+          vec3 voxN = (pPrev.y > qH) ? vec3(0.0, 1.0, 0.0) : normalize(vec3(-rd.x * 0.25, 0.85, -rd.z * 0.45));
+          vec3 n = normalize(mix(voxN, gradN, 0.42)), reflN = normalize(mix(n, vec3(0.0, 0.92, -0.38), 0.48));
+          float voxJitter = (hash12(floor(qXZ / lodStepXZ)) - 0.5) * 0.032;
+          vec3 waterBase = (vec3(0.29, 0.35, 0.35) * dayW + vec3(0.14, 0.20, 0.24) * uSunsetMix + vec3(0.025, 0.06, 0.11) * uBioMix) + voxJitter;
+          vec3 foamBio = vec3(0.08, 0.92, 1.38);
+          vec3 foamCol = vec3(0.84, 0.87, 0.90) * dayW + vec3(1.12, 0.88, 0.66) * uSunsetMix + foamBio * uBioMix;
+          float isFoam = smoothstep(0.45, 0.72, foamVal);
+          vec3 albedo = mix(waterBase, foamCol, isFoam) * (pPrev.y <= qH ? 0.84 : 1.0);
+          vec3 reflDir = reflect(rd, reflN); float dummyD;
+          vec3 reflSky = evalSkyAndClouds(vec3(reflDir.x, max(0.03, reflDir.y), reflDir.z), dummyD);
+          float fresnel = mix(0.08, 0.82, pow(1.0 - max(0.0, dot(-rd, reflN)), 3.4)) * (1.0 - isFoam * (0.82 - uBioMix * 0.5));
+          vec3 lit = mix(mix(albedo * (0.58 + 0.42 * max(0.0, n.y)), reflSky, fresnel), foamBio, isFoam * uBioMix);
+          float fog = 1.0 - exp(-max(0.0, t - 13.0) * 0.0052);
+          outColor = mix(lit, getFogHorizonColor(), clamp(fog, 0.0, 0.82));
+          return true;
+        }
+        t += min(max(lodStepY * 0.65, abs(p.y - qH) * 0.48), lodStepXZ * 2.0);
+      }
+      return false;
+    }
+
+    void main() {
+      vec2 ndc = vUv * 2.0 - 1.0;
+      vec3 rd = normalize(uCamFwd + uCamRight * (ndc.x * uTanY * uAspect) + uCamUp * (ndc.y * uTanY));
+      vec3 invRd = 1.0 / mix(rd, sign(rd) * 1e-6 + 1e-6, lessThan(abs(rd), vec3(1e-6)));
+      vec3 t0s = (uVolOrigin - uCamPos) * invRd, t1s = (uVolMax - uCamPos) * invRd;
+      vec3 tMinV = min(t0s, t1s), tMaxV = max(t0s, t1s);
+      float tEnter = max(max(tMinV.x, tMinV.y), max(tMinV.z, 0.001)), tExit = min(min(tMaxV.x, tMaxV.y), tMaxV.z);
+      if (uCamPos.y > MAX_SCENE_Y && rd.y < -0.001) tEnter = max(tEnter, (MAX_SCENE_Y - uCamPos.y) / rd.y);
+
+      bool hitSomething = false, hitRock = false, hitInCurl = false;
+      vec3 hitWorldPos = uCamPos + rd * 400.0, hitNormal = vec3(0.0, 1.0, 0.0);
+      ivec3 hitCell = ivec3(0); vec4 hitRockSample = vec4(0.0);
+      WaterEval hitWater; float hitT = 1e6; vec2 hitFaceUv = vec2(0.5);
+
+      if (tEnter < tExit) {
+        vec3 pGrid = (uCamPos + rd * (tEnter + 0.0005) - uVolOrigin) / uVoxelSize;
+        ivec3 cell = clamp(ivec3(floor(pGrid)), ivec3(0), uVolDim - 1), stepDir = ivec3(sign(rd));
+        vec3 tDelta = abs(vec3(uVoxelSize) * invRd);
+        vec3 nextBound = (vec3(cell) + max(vec3(stepDir), vec3(0.0))) * uVoxelSize + uVolOrigin;
+        vec3 tMax = (nextBound - uCamPos) * invRd;
+        if (abs(rd.x) < 1e-6) { stepDir.x = 1; tDelta.x = 1e9; tMax.x = 1e9; }
+        if (abs(rd.y) < 1e-6) { stepDir.y = 1; tDelta.y = 1e9; tMax.y = 1e9; }
+        if (abs(rd.z) < 1e-6) { stepDir.z = 1; tDelta.z = 1e9; tMax.z = 1e9; }
+
+        vec3 stepNormal = (tMinV.x >= tMinV.y && tMinV.x >= tMinV.z) ? vec3(-sign(rd.x), 0.0, 0.0)
+                        : (tMinV.y >= tMinV.x && tMinV.y >= tMinV.z) ? vec3(0.0, -sign(rd.y), 0.0)
+                        : vec3(0.0, 0.0, -sign(rd.z));
+        float tCurr = tEnter;
+        int maxWaveCellY = int(ceil((MAX_WAVE_Y - uVolOrigin.y) / uVoxelSize));
+        ivec2 lastXZ = ivec2(-9999); WaterEval colWater;
+        int waterSurfCellY = -999, curlBotCellY = 999, curlTopCellY = -999;
+
+        for (int iter = 0; iter < 720; iter++) {
+          if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, uVolDim))) break;
+          ivec3 brick = cell >> 3;
+          bool brickHasRock = texelFetch(uBrickTex, brick, 0).r > 0.5;
+          if (!brickHasRock && brick.y * 8 > maxWaveCellY) {
+            vec3 bMin = uVolOrigin + vec3(brick) * (uVoxelSize * 8.0), bMax = bMin + vec3(uVoxelSize * 8.0);
+            vec3 btMax = (mix(bMin, bMax, greaterThan(stepDir, ivec3(0))) - uCamPos) * invRd;
+            if (abs(rd.x) < 1e-6) btMax.x = 1e9; if (abs(rd.y) < 1e-6) btMax.y = 1e9; if (abs(rd.z) < 1e-6) btMax.z = 1e9;
+            float tJump = max(tCurr + 0.0005, min(min(btMax.x, btMax.y), btMax.z) + 0.0004);
+            if (tJump >= tExit) break;
+            cell = ivec3(floor((uCamPos + rd * tJump - uVolOrigin) / uVoxelSize));
+            tCurr = tJump;
+            tMax = ((vec3(cell) + max(vec3(stepDir), vec3(0.0))) * uVoxelSize + uVolOrigin - uCamPos) * invRd;
+            if (abs(rd.x) < 1e-6) tMax.x = 1e9; if (abs(rd.y) < 1e-6) tMax.y = 1e9; if (abs(rd.z) < 1e-6) tMax.z = 1e9;
+            if (btMax.x <= btMax.y && btMax.x <= btMax.z) stepNormal = vec3(-float(stepDir.x), 0.0, 0.0);
+            else if (btMax.y <= btMax.x && btMax.y <= btMax.z) stepNormal = vec3(0.0, -float(stepDir.y), 0.0);
+            else stepNormal = vec3(0.0, 0.0, -float(stepDir.z));
+            continue;
+          }
+          if (brickHasRock) {
+            vec4 rv = texelFetch(uRockTex, cell, 0);
+            if (rv.a > 0.0) {
+              hitSomething = true; hitRock = true; hitCell = cell; hitRockSample = rv;
+              hitNormal = stepNormal; hitT = tCurr; hitWorldPos = uCamPos + rd * tCurr;
+              vec3 loc = fract((hitWorldPos - uVolOrigin) / uVoxelSize);
+              hitFaceUv = abs(hitNormal.x) > 0.5 ? loc.yz : (abs(hitNormal.y) > 0.5 ? loc.xz : loc.xy);
+              break;
+            }
+          }
+          if (cell.y <= maxWaveCellY) {
+            if (cell.x != lastXZ.x || cell.z != lastXZ.y) {
+              lastXZ = ivec2(cell.x, cell.z);
+              colWater = evalWaterColumn(uVolOrigin.xz + (vec2(lastXZ) + 0.5) * uVoxelSize);
+              waterSurfCellY = int(floor((colWater.surfaceY - uVolOrigin.y) / uVoxelSize));
+              curlBotCellY = colWater.hasCurl ? int(floor((colWater.curlBot - uVolOrigin.y) / uVoxelSize)) : 999;
+              curlTopCellY = colWater.hasCurl ? int(floor((colWater.curlTop - uVolOrigin.y) / uVoxelSize)) : -999;
+            }
+            bool inCurl = colWater.hasCurl && (cell.y >= curlBotCellY && cell.y <= curlTopCellY);
+            if (cell.y <= waterSurfCellY || inCurl) {
+              hitSomething = true; hitRock = false; hitCell = cell; hitNormal = stepNormal; hitT = tCurr;
+              hitWorldPos = uCamPos + rd * tCurr; hitWater = colWater; hitInCurl = inCurl;
+              vec3 loc = fract((hitWorldPos - uVolOrigin) / uVoxelSize);
+              hitFaceUv = abs(hitNormal.x) > 0.5 ? loc.yz : (abs(hitNormal.y) > 0.5 ? loc.xz : loc.xy);
+              break;
+            }
+          }
+          if (tMax.x < tMax.y) {
+            if (tMax.x < tMax.z) { tCurr = tMax.x; tMax.x += tDelta.x; cell.x += stepDir.x; stepNormal = vec3(-float(stepDir.x), 0.0, 0.0); }
+            else { tCurr = tMax.z; tMax.z += tDelta.z; cell.z += stepDir.z; stepNormal = vec3(0.0, 0.0, -float(stepDir.z)); }
+          } else {
+            if (tMax.y < tMax.z) { tCurr = tMax.y; tMax.y += tDelta.y; cell.y += stepDir.y; stepNormal = vec3(0.0, -float(stepDir.y), 0.0); }
+            else { tCurr = tMax.z; tMax.z += tDelta.z; cell.z += stepDir.z; stepNormal = vec3(0.0, 0.0, -float(stepDir.z)); }
+          }
+          if (tCurr >= tExit) break;
+        }
+      }
+
+      vec3 finalCol; float skyDummy; float dayW = max(0.0, 1.0 - uSunsetMix - uBioMix);
+      if (hitSomething) {
+        float edgeDist = min(min(hitFaceUv.x, 1.0 - hitFaceUv.x), min(hitFaceUv.y, 1.0 - hitFaceUv.y));
+        float bevel = mix(0.955, 1.015, smoothstep(0.0, 0.11, edgeDist));
+        if (hitRock) {
+          float baseWet = (hitRockSample.a * 255.0 - 1.0) / 253.0;
+          float dynWet = sampleWaveField(hitWorldPos.xz).a * smoothstep(0.95, 0.05, hitWorldPos.y);
+          float wet = clamp(max(baseWet, dynWet), 0.0, 1.0);
+          vec3 albedo = hitRockSample.rgb * mix(1.0, 0.34, smoothstep(0.22, 0.90, wet));
+          float rayAO = evalRockHemisphereAO(hitWorldPos, hitNormal);
+          float ao = pow(evalRockCornerAO(hitCell, hitNormal) * 0.35 + rayAO * 0.65, 1.15);
+          float hemi = 0.56 + 0.44 * hitNormal.y;
+
+          vec3 diffDay = albedo * (mix(vec3(0.24, 0.25, 0.27), vec3(0.96, 0.98, 1.02), hemi) * 0.92 + vec3(0.26, 0.27, 0.28) * max(0.0, dot(hitNormal, normalize(vec3(-0.34, 0.88, -0.32))))) * ao;
+          float sunVis = (uSunsetMix > 0.01) ? evalDirectionalRockShadow(hitWorldPos, hitNormal, SUN_DIR) : 1.0;
+          vec3 diffSun = albedo * (mix(vec3(0.24, 0.21, 0.32), vec3(0.62, 0.44, 0.48), hemi) * 0.92 + vec3(1.58, 0.82, 0.38) * max(0.0, dot(hitNormal, SUN_DIR)) * sunVis) * ao;
+          vec3 bioBounce = evalBioRockGlow(hitWorldPos, hitNormal, wet);
+          vec3 diffBio = albedo * (mix(vec3(0.02, 0.03, 0.06), vec3(0.07, 0.11, 0.18), hemi) + vec3(0.22, 0.32, 0.48) * max(0.0, dot(hitNormal, MOON_DIR)) * ao) + bioBounce * (0.45 + 0.55 * rayAO);
+          vec3 diffuse = diffDay * dayW + diffSun * uSunsetMix + diffBio * uBioMix;
+
+          vec3 reflDir = reflect(rd, hitNormal);
+          vec3 reflSky = evalSkyAndClouds(vec3(reflDir.x, max(0.03, reflDir.y), reflDir.z), skyDummy);
+          float fres = mix(0.04, 0.78, pow(1.0 - max(0.0, dot(-rd, hitNormal)), 3.8)), gloss = smoothstep(0.32, 0.92, wet);
+          vec3 spec = reflSky * fres * gloss * (0.42 + 0.58 * rayAO) * mix(0.38, 0.95, max(uSunsetMix, uBioMix)) + bioBounce * fres * gloss * 0.85;
+          finalCol = (diffuse + spec) * mix(bevel, mix(0.97, 1.005, smoothstep(0.0, 0.11, edgeDist)), gloss);
+        } else {
+          float foamVal = hitWater.foam, crestVal = hitWater.crest;
+          vec2 advXZ = hitWorldPos.xz + vec2(0.15, uTime * 1.15);
+          float relHeight = hitWorldPos.y - (hitWater.baseWaterY - 0.06);
+          float isUpperCrest = smoothstep(-0.08, 0.10, relHeight), steepSide = (abs(hitNormal.z) > 0.5 || abs(hitNormal.x) > 0.5) ? 1.0 : 0.0;
+          float waveWallMask = hitInCurl ? 1.0 : (1.0 - hitWater.wallMask * 0.88);
+          float bubble3D = fbm2(hitWorldPos.xz * 4.5 + hitWorldPos.y * 3.0 + vec2(0.0, uTime * 1.4));
+          float thickFoamMask = (hitInCurl || (foamVal > 0.40 && (isUpperCrest > 0.42 || hitWorldPos.z < 9.5))) ? 1.0 : 0.0;
+          thickFoamMask *= (bubble3D < 0.34 && foamVal < 0.70 && !hitInCurl) ? 0.18 : mix(0.68, 1.0, smoothstep(0.28, 0.55, bubble3D + foamVal * 0.45));
+          float lacyMask = smoothstep(0.12, 0.44, foamVal) * (1.0 - smoothstep(0.07, 0.25, foamWebNoise(advXZ * 2.7 + fbm2(advXZ * 1.2) * 1.4)));
+          float isFoam = clamp(max(thickFoamMask, lacyMask), 0.0, 1.0) * waveWallMask;
+
+          float rockTouch = 0.0;
+          for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            ivec3 nc = hitCell + ivec3(dx, 0, dz);
+            if (all(greaterThanEqual(nc, ivec3(0))) && all(lessThan(nc, uVolDim)) && texelFetch(uRockTex, nc, 0).a > 0.0) rockTouch += 0.14;
+          }
+          float contactAO = clamp(1.0 - rockTouch, 0.42, 1.0), jitter = (hash13(vec3(hitCell)) - 0.5) * 0.11;
+          float foamCrevice = smoothstep(0.30, 0.72, bubble3D), underCurlShadow = (hitInCurl && hitNormal.y < -0.5) ? 0.46 : 1.0;
+          float foamWrap = clamp(0.54 + 0.46 * dot(hitNormal, normalize(vec3(-0.22, 0.90, 0.32))), 0.0, 1.0);
+
+          vec3 foamLitDay = (mix(vec3(0.58, 0.65, 0.70), vec3(0.92, 0.94, 0.96), foamCrevice) + jitter) * mix(vec3(0.56, 0.62, 0.67), vec3(1.02, 1.03, 1.05), foamWrap) * contactAO * underCurlShadow;
+          vec3 foamLitSun = (mix(vec3(0.64, 0.50, 0.56), vec3(1.18, 0.96, 0.74), foamCrevice) + jitter) * (mix(vec3(0.58, 0.48, 0.62), vec3(1.26, 0.94, 0.66), foamWrap) + vec3(0.55, 0.30, 0.12) * max(0.0, dot(hitNormal, SUN_DIR))) * contactAO * underCurlShadow;
+          vec3 foamLitBio = mix(vec3(0.03, 0.46, 0.78), vec3(0.14, 1.08, 1.52), foamCrevice) * (0.82 + 0.36 * foamWrap + jitter) * mix(0.68, 1.0, contactAO);
+          vec3 foamLit = foamLitDay * dayW + foamLitSun * uSunsetMix + foamLitBio * uBioMix;
+
+          vec3 deepCol = vec3(0.20, 0.26, 0.25) * dayW + vec3(0.08, 0.22, 0.22) * uSunsetMix + vec3(0.015, 0.055, 0.095) * uBioMix;
+          vec3 surfCol = vec3(0.29, 0.35, 0.35) * dayW + vec3(0.12, 0.18, 0.22) * uSunsetMix + vec3(0.025, 0.06, 0.11) * uBioMix;
+          vec3 waterAlbedo = mix(surfCol, deepCol, steepSide * 0.65) + jitter * 0.45 * (1.0 - uBioMix * 0.7);
+          waterAlbedo += (vec3(0.05, 0.09, 0.08) * dayW + vec3(0.14, 0.34, 0.24) * uSunsetMix + vec3(0.02, 0.26, 0.36) * uBioMix) * smoothstep(0.32, 0.88, crestVal) * (1.0 - steepSide * 0.3);
+
+          vec3 reflN = normalize(mix(hitNormal, vec3(0.0, 0.92, -0.38), 0.48)), reflDir = reflect(rd, reflN);
+          vec3 reflSky = evalSkyAndClouds(vec3(reflDir.x, max(0.03, reflDir.y), reflDir.z), skyDummy);
+          float fresnel = mix(0.08, 0.82, pow(1.0 - max(0.0, dot(-rd, reflN)), 3.4));
+          vec3 waterLit = mix(waterAlbedo * (0.58 + 0.42 * max(0.0, hitNormal.y)), reflSky, fresnel) * contactAO + evalBioRockGlow(hitWorldPos, hitNormal, 0.9) * 0.55;
+          finalCol = mix(waterLit, foamLit, isFoam) * mix(0.97, 1.015, bevel);
+        }
+        finalCol = mix(finalCol, getFogHorizonColor(), clamp(1.0 - exp(-max(0.0, hitT - 13.0) * 0.0052), 0.0, 0.35));
+      } else {
+        vec3 distCol, distPos;
+        if (traceDistantOcean(uCamPos, rd, max(0.05, (tExit > 0.0 && tEnter < tExit) ? tExit : 0.05), distCol, distPos)) {
+          finalCol = distCol; hitWorldPos = distPos;
+        } else {
+          float sDist; finalCol = evalSkyAndClouds(rd, sDist); hitWorldPos = uCamPos + rd * sDist;
+        }
+      }
+
+      vec4 clipPos = uViewProj * vec4(hitWorldPos, 1.0);
+      gl_FragDepth = clamp((clipPos.z / max(0.0001, clipPos.w)) * 0.5 + 0.5, 0.0, 0.99999);
+      fragColor = vec4(finalCol, 1.0);
+    }`;
+
+    const SPRAY_VS = `#version 300 es
+    layout(location = 0) in vec3 aPos;
+    layout(location = 1) in vec3 aNormal;
+    layout(location = 2) in vec4 aInstPosSize;
+    layout(location = 3) in float aInstShade;
+    uniform mat4 uViewProj;
+    out vec3 vNormal; out float vShade;
+    void main() {
+      vNormal = aNormal; vShade = aInstShade;
+      gl_Position = uViewProj * vec4(aInstPosSize.xyz + aPos * aInstPosSize.w, 1.0);
+    }`;
+
+    const SPRAY_FS = `#version 300 es
+    precision highp float;
+    in vec3 vNormal; in float vShade;
+    out vec4 fragColor;
+    uniform float uSunsetMix, uBioMix;
+    void main() {
+      float dayW = max(0.0, 1.0 - uSunsetMix - uBioMix);
+      vec3 dayCol = vec3(0.90, 0.93, 0.96) * (0.68 + 0.32 * vNormal.y);
+      vec3 sunCol = mix(vec3(0.74, 0.54, 0.58), vec3(1.32, 0.96, 0.68), max(0.0, dot(vNormal, normalize(vec3(-0.42, 0.28, 0.86))) * 0.7 + 0.3));
+      vec3 bioCol = vec3(0.14, 1.12, 1.56) * (0.85 + 0.15 * vNormal.y);
+      fragColor = vec4((dayCol * dayW + sunCol * uSunsetMix + bioCol * uBioMix) * vShade, 1.0);
+    }`;
+
+    const POST_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+    uniform sampler2D uSceneTex;
+    uniform vec2 uTexelSize;
+    uniform float uBioMix, uSunsetMix;
+
+    vec3 acesFilm(vec3 x) {
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+    vec3 sampleBloom(vec2 uv) {
+      vec3 acc = vec3(0.0);
+      const vec2 dirs[6] = vec2[6](vec2(1,0), vec2(-1,0), vec2(0.5,0.866), vec2(-0.5,0.866), vec2(0.5,-0.866), vec2(-0.5,-0.866));
+      for (int i = 0; i < 6; i++) {
+        vec3 s1 = texture(uSceneTex, uv + dirs[i] * uTexelSize * 4.5).rgb;
+        vec3 s2 = texture(uSceneTex, uv + dirs[i] * uTexelSize * 10.5).rgb;
+        acc += max(vec3(0.0), s1 - 0.88) * 1.1 + max(vec3(0.0), s2 - 0.88) * 0.75;
+      }
+      return acc / 11.1;
+    }
+    void main() {
+      vec3 c = texture(uSceneTex, vUv).rgb + sampleBloom(vUv) * mix(0.28, 0.72, max(uSunsetMix * 0.65, uBioMix));
+      c = pow(acesFilm(c * mix(1.12, 1.18, max(uSunsetMix, uBioMix))), vec3(0.96));
+      vec2 vq = vUv - 0.5;
+      fragColor = vec4(c * (1.0 - dot(vq, vq) * mix(0.14, 0.22, uBioMix)), 1.0);
+    }`;
+
+    async function fetchDecompressedGzip(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
+        if (typeof DecompressionStream === 'undefined') {
+          throw new Error('Browser lacks DecompressionStream for .gz wave field');
+        }
+        const ds = new DecompressionStream('gzip');
+        const out = await new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
+        return new Uint8Array(out);
+      }
+      return buf;
+    }
+
+    async function init() {
+      const loaderFill = document.getElementById('loader-fill');
+      const loaderSub = document.getElementById('loader-sub');
+
+      const [meta, waveField] = await Promise.all([
+        fetch('./data/meta.json').then((r) => r.json()),
+        fetchDecompressedGzip('./data/waves_loop.bin.gz'),
+      ]);
+      loaderFill.style.width = '72%';
+      loaderSub.textContent = 'Sculpting 3D granite & basalt voxels…';
+      await new Promise((r) => setTimeout(r, 15));
+
+      const canvas = document.getElementById('gl-canvas');
+      const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      if (!gl) throw new Error('WebGL2 unavailable in this browser');
+      const hasFloatFBO = !!gl.getExtension('EXT_color_buffer_float');
+
+      const tBuild0 = performance.now();
+      const { rockData, brickData, boulderCount, solidCount } = buildRockVolume(meta);
+      extendRightFlankWaves(meta, waveField);
+      const sprayFrames = simulateSprayFrames(meta, waveField);
+      const buildMs = Math.round(performance.now() - tBuild0);
+
+      document.getElementById('vox-stat').textContent = `${(solidCount / 1e6).toFixed(2)}M voxels`;
+      loaderFill.style.width = '100%';
+
+      const rockTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_3D, rockTex);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, VX, VY, VZ, 0, gl.RGBA, gl.UNSIGNED_BYTE, rockData);
+
+      const brickTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_3D, brickTex);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, BX, BY, BZ, 0, gl.RED, gl.UNSIGNED_BYTE, brickData);
+
+      const { nx: WNX, nz: WNZ } = meta.gridBounds;
+      function makeWaveTex() {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, WNX, WNZ, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        return t;
+      }
+      const wavePrevTex = makeWaveTex(), waveNextTex = makeWaveTex();
+
+      const skyRgba = new Uint8Array(meta.skyMapWidth * meta.skyMapHeight * 4);
+      for (let i = 0; i < meta.skyMapWidth * meta.skyMapHeight; i++) {
+        skyRgba[i * 4] = meta.skyCloudMap[i * 3];
+        skyRgba[i * 4 + 1] = meta.skyCloudMap[i * 3 + 1];
+        skyRgba[i * 4 + 2] = meta.skyCloudMap[i * 3 + 2];
+        skyRgba[i * 4 + 3] = 255;
+      }
+      const skyTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, skyTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, meta.skyMapWidth, meta.skyMapHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, skyRgba);
+
+      let fboW = 0, fboH = 0;
+      const fbo = gl.createFramebuffer(), sceneTex = gl.createTexture(), depthRb = gl.createRenderbuffer();
+      gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      function ensureFBOSize(w, h) {
+        if (w === fboW && h === fboH) return;
+        fboW = w; fboH = h;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, hasFloatFBO ? gl.RGBA16F : gl.RGBA8, fboW, fboH, 0, gl.RGBA, hasFloatFBO ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, fboW, fboH);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+
+      const rayProg = linkProgram(gl, FULLSCREEN_VS, RAYMARCH_FS);
+      const sprayProg = linkProgram(gl, SPRAY_VS, SPRAY_FS);
+      const postProg = linkProgram(gl, FULLSCREEN_VS, POST_FS);
+
+      const quadVao = gl.createVertexArray();
+      const cubeVerts = new Float32Array([
+        0.5,-0.5,-0.5, 1,0,0,  0.5, 0.5,-0.5, 1,0,0,  0.5, 0.5, 0.5, 1,0,0,  0.5,-0.5, 0.5, 1,0,0,
+       -0.5,-0.5, 0.5,-1,0,0, -0.5, 0.5, 0.5,-1,0,0, -0.5, 0.5,-0.5,-1,0,0, -0.5,-0.5,-0.5,-1,0,0,
+       -0.5, 0.5,-0.5, 0,1,0, -0.5, 0.5, 0.5, 0,1,0,  0.5, 0.5, 0.5, 0,1,0,  0.5, 0.5,-0.5, 0,1,0,
+       -0.5,-0.5, 0.5, 0,-1,0,-0.5,-0.5,-0.5, 0,-1,0, 0.5,-0.5,-0.5, 0,-1,0, 0.5,-0.5, 0.5, 0,-1,0,
+       -0.5,-0.5, 0.5, 0,0,1,  0.5,-0.5, 0.5, 0,0,1,  0.5, 0.5, 0.5, 0,0,1, -0.5, 0.5, 0.5, 0,0,1,
+        0.5,-0.5,-0.5, 0,0,-1,-0.5,-0.5,-0.5, 0,0,-1,-0.5, 0.5,-0.5, 0,0,-1, 0.5, 0.5,-0.5, 0,0,-1,
+      ]);
+      const cubeIdx = new Uint16Array([0,1,2,0,2,3, 4,5,6,4,6,7, 8,9,10,8,10,11, 12,13,14,12,14,15, 16,17,18,16,18,19, 20,21,22,20,22,23]);
+      const sprayVao = gl.createVertexArray();
+      gl.bindVertexArray(sprayVao);
+      const cubeVbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cubeVbo); gl.bufferData(gl.ARRAY_BUFFER, cubeVerts, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      const cubeEbo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, cubeEbo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, cubeIdx, gl.STATIC_DRAW);
+      const instBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferData(gl.ARRAY_BUFFER, MAX_SPRAY * 20, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 20, 0); gl.vertexAttribDivisor(2, 1);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 20, 16); gl.vertexAttribDivisor(3, 1);
+      gl.bindVertexArray(null);
+
+      const uRay = Object.fromEntries(
+        ['uCamPos','uCamRight','uCamUp','uCamFwd','uTanY','uAspect','uViewProj','uVolOrigin','uVolMax','uVoxelSize','uVolDim','uBrickDim','uGridBounds','uTime','uFrameFrac','uSunsetMix','uBioMix','uRockTex','uBrickTex','uWavePrevTex','uWaveNextTex','uSkyTex']
+          .map((n) => [n, gl.getUniformLocation(rayProg, n)])
+      );
+      const uSprayVP = gl.getUniformLocation(sprayProg, 'uViewProj');
+      const uSpraySun = gl.getUniformLocation(sprayProg, 'uSunsetMix');
+      const uSprayBio = gl.getUniformLocation(sprayProg, 'uBioMix');
+      const uPostTex = gl.getUniformLocation(postProg, 'uSceneTex');
+      const uPostTexel = gl.getUniformLocation(postProg, 'uTexelSize');
+      const uPostBio = gl.getUniformLocation(postProg, 'uBioMix');
+      const uPostSun = gl.getUniformLocation(postProg, 'uSunsetMix');
+
+      const orbitTarget = [0.25, 0.35, 9.2];
+      let state = {
+        frozen: true,
+        loopTime: meta.peakFrozenLoopTime, // 2.20s = peak wave crash
+        camMode: 'orbit',
+        azim: -0.32,
+        elev: 0.42,
+        dist: 10.6,
+        userInteracted: false,
+        dragging: false,
+        lastInteractMs: 0,
+        targetMood: 'bio',
+        sunsetMix: 0.0,
+        bioMix: 1.0,
+        quality: 'auto', // 'auto' | 'high'
+      };
+
+      let lastPrev = -1, lastNext = -1;
+      const cellBytes = WNX * WNZ * 4;
+
+      function renderFrame(nowMs) {
+        const vw = Math.max(320, window.innerWidth);
+        const vh = Math.max(320, window.innerHeight);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const outW = Math.round(vw * dpr), outH = Math.round(vh * dpr);
+        if (canvas.width !== outW || canvas.height !== outH) {
+          canvas.width = outW; canvas.height = outH;
+        }
+
+        // Adaptive resolution scaling: agile during drag/playback, crisp on idle/high
+        const isMoving = state.dragging || !state.frozen || (nowMs - state.lastInteractMs < 180);
+        let scale = 1.0;
+        if (state.quality === 'auto') {
+          const maxDim = isMoving ? 780 : 1200;
+          scale = Math.min(1.0, maxDim / Math.max(outW, outH));
+        } else {
+          scale = Math.min(1.0, 1440 / Math.max(outW, outH));
+        }
+        const fW = Math.max(240, Math.round(outW * scale));
+        const fH = Math.max(240, Math.round(outH * scale));
+        ensureFBOSize(fW, fH);
+
+        const fFloat = clamp((state.loopTime % meta.duration) * meta.fps, 0, meta.nFrames - 1e-4);
+        const f0 = Math.floor(fFloat);
+        const f1 = (f0 + 1) % meta.nFrames;
+        const frac = fFloat - f0;
+
+        if (f0 !== lastPrev) {
+          gl.bindTexture(gl.TEXTURE_2D, wavePrevTex);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WNX, WNZ, gl.RGBA, gl.UNSIGNED_BYTE, waveField.subarray(f0 * cellBytes, (f0 + 1) * cellBytes));
+          lastPrev = f0;
+        }
+        if (f1 !== lastNext) {
+          gl.bindTexture(gl.TEXTURE_2D, waveNextTex);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WNX, WNZ, gl.RGBA, gl.UNSIGNED_BYTE, waveField.subarray(f1 * cellBytes, (f1 + 1) * cellBytes));
+          lastNext = f1;
+        }
+
+        let camPos, basis;
+        if (state.camMode === 'orbit') {
+          const autoSway = (!state.userInteracted && state.frozen) ? Math.sin(nowMs * 0.00055) * 0.22 : 0.0;
+          const az = state.azim + autoSway;
+          camPos = [
+            orbitTarget[0] + state.dist * Math.cos(state.elev) * Math.sin(az),
+            orbitTarget[1] + state.dist * Math.sin(state.elev),
+            orbitTarget[2] - state.dist * Math.cos(state.elev) * Math.cos(az),
+          ];
+          basis = makeLookAtBasis(camPos, orbitTarget);
+        } else {
+          camPos = meta.camPos;
+          const yaw = mix(meta.yaw[f0], meta.yaw[f1], frac);
+          const pitch = mix(meta.pitch[f0], meta.pitch[f1], frac);
+          basis = makeCameraBasis(yaw, pitch);
+        }
+
+        const aspect = vw / vh;
+        const tanY = Math.tan((meta.fovY * Math.PI) / 360.0) * (aspect > 1.0 ? 0.62 : 0.56);
+        const viewProj = buildViewProj(camPos, basis.right, basis.up, basis.fwd, tanY, aspect, 0.1, 1000.0);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.viewport(0, 0, fW, fH);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
+        gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+        gl.useProgram(rayProg);
+        gl.uniform3fv(uRay.uCamPos, camPos); gl.uniform3fv(uRay.uCamRight, basis.right);
+        gl.uniform3fv(uRay.uCamUp, basis.up); gl.uniform3fv(uRay.uCamFwd, basis.fwd);
+        gl.uniform1f(uRay.uTanY, tanY); gl.uniform1f(uRay.uAspect, aspect);
+        gl.uniformMatrix4fv(uRay.uViewProj, false, viewProj);
+        gl.uniform3fv(uRay.uVolOrigin, VOL_ORIGIN); gl.uniform3fv(uRay.uVolMax, VOL_MAX);
+        gl.uniform1f(uRay.uVoxelSize, VOXEL_SIZE);
+        gl.uniform3i(uRay.uVolDim, VX, VY, VZ); gl.uniform3i(uRay.uBrickDim, BX, BY, BZ);
+        gl.uniform4f(uRay.uGridBounds, meta.gridBounds.xMin, meta.gridBounds.xMax, meta.gridBounds.zMin, meta.gridBounds.zMax);
+        gl.uniform1f(uRay.uTime, state.loopTime + 2.0);
+        gl.uniform1f(uRay.uFrameFrac, frac);
+        gl.uniform1f(uRay.uSunsetMix, state.sunsetMix);
+        gl.uniform1f(uRay.uBioMix, state.bioMix);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, rockTex); gl.uniform1i(uRay.uRockTex, 0);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, brickTex); gl.uniform1i(uRay.uBrickTex, 1);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, wavePrevTex); gl.uniform1i(uRay.uWavePrevTex, 2);
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, waveNextTex); gl.uniform1i(uRay.uWaveNextTex, 3);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, skyTex); gl.uniform1i(uRay.uSkyTex, 4);
+        gl.bindVertexArray(quadVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        const sprayArr = sprayFrames[f0];
+        const sprayCount = sprayArr ? sprayArr.length / 5 : 0;
+        if (sprayCount > 0) {
+          gl.depthFunc(gl.LEQUAL);
+          gl.useProgram(sprayProg);
+          gl.uniformMatrix4fv(uSprayVP, false, viewProj);
+          gl.uniform1f(uSpraySun, state.sunsetMix);
+          gl.uniform1f(uSprayBio, state.bioMix);
+          gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, sprayArr);
+          gl.bindVertexArray(sprayVao);
+          gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, sprayCount);
+        }
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, outW, outH);
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(postProg);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex); gl.uniform1i(uPostTex, 0);
+        gl.uniform2f(uPostTexel, 1.0 / fW, 1.0 / fH);
+        gl.uniform1f(uPostBio, state.bioMix);
+        gl.uniform1f(uPostSun, state.sunsetMix);
+        gl.bindVertexArray(quadVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      // Wire UI controls
+      const btnFreeze = document.getElementById('btn-freeze');
+      const camOrbitBtn = document.getElementById('cam-orbit');
+      const camPhoneBtn = document.getElementById('cam-phone');
+      const scrub = document.getElementById('scrub');
+      const timeReadout = document.getElementById('time-readout');
+      const btnQuality = document.getElementById('btn-quality');
+      const moodBtns = document.querySelectorAll('[data-mood]');
+      const modal = document.getElementById('method-modal');
+
+      scrub.max = String(meta.duration);
+      scrub.value = String(state.loopTime);
+
+      btnFreeze.addEventListener('click', () => {
+        state.frozen = !state.frozen;
+        btnFreeze.textContent = state.frozen ? '⏸ Frozen' : '▶ Playing';
+        btnFreeze.classList.toggle('active', state.frozen);
+        state.lastInteractMs = performance.now();
+      });
+
+      moodBtns.forEach((b) => {
+        b.addEventListener('click', () => {
+          state.targetMood = b.dataset.mood;
+          moodBtns.forEach((x) => {
+            x.classList.remove('active', 'sunset');
+            if (x === b) {
+              x.classList.add('active');
+              if (state.targetMood === 'sunset') x.classList.add('sunset');
+            }
+          });
+          state.lastInteractMs = performance.now();
+        });
+      });
+
+      function setCamMode(mode) {
+        state.camMode = mode;
+        camOrbitBtn.classList.toggle('active', mode === 'orbit');
+        camPhoneBtn.classList.toggle('active', mode === 'phone');
+        state.lastInteractMs = performance.now();
+      }
+      camOrbitBtn.addEventListener('click', () => setCamMode('orbit'));
+      camPhoneBtn.addEventListener('click', () => setCamMode('phone'));
+
+      scrub.addEventListener('input', () => {
+        state.loopTime = parseFloat(scrub.value);
+        timeReadout.textContent = `${state.loopTime.toFixed(2)}s`;
+        state.lastInteractMs = performance.now();
+      });
+
+      btnQuality.addEventListener('click', () => {
+        state.quality = state.quality === 'auto' ? 'high' : 'auto';
+        btnQuality.textContent = `Quality: ${state.quality === 'auto' ? 'Auto' : 'High'}`;
+        btnQuality.classList.toggle('active', state.quality === 'high');
+      });
+
+      document.getElementById('btn-method').addEventListener('click', () => {
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+      });
+      document.getElementById('btn-close-method').addEventListener('click', () => {
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+      });
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          modal.classList.remove('open');
+          modal.setAttribute('aria-hidden', 'true');
+        }
+      });
+
+      // Mouse drag + wheel + touch 1-finger drag & 2-finger pinch zoom
+      const activePtrs = new Map();
+      let prevPinchDist = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture(e.pointerId);
+        activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (!state.userInteracted && state.frozen) {
+          state.azim = clamp(state.azim + Math.sin(performance.now() * 0.00055) * 0.22, -1.25, 1.25);
+        }
+        state.userInteracted = true;
+        state.dragging = true;
+        state.lastInteractMs = performance.now();
+        if (state.camMode !== 'orbit') setCamMode('orbit');
+        if (activePtrs.size === 2) {
+          const [a, b] = [...activePtrs.values()];
+          prevPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        }
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!activePtrs.has(e.pointerId)) return;
+        const prev = activePtrs.get(e.pointerId);
+        const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+        activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePtrs.size === 1) {
+          state.azim = clamp(state.azim - dx * 0.0055, -1.25, 1.25);
+          state.elev = clamp(state.elev + dy * 0.0045, 0.08, 1.15);
+        } else if (activePtrs.size === 2) {
+          const [a, b] = [...activePtrs.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (prevPinchDist > 0) state.dist = clamp(state.dist - (d - prevPinchDist) * 0.03, 4.5, 21.0);
+          prevPinchDist = d;
+        }
+        state.lastInteractMs = performance.now();
+      });
+      function endPtr(e) {
+        activePtrs.delete(e.pointerId);
+        if (activePtrs.size < 2) prevPinchDist = 0;
+        if (activePtrs.size === 0) state.dragging = false;
+      }
+      canvas.addEventListener('pointerup', endPtr);
+      canvas.addEventListener('pointercancel', endPtr);
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.userInteracted = true;
+        if (state.camMode !== 'orbit') setCamMode('orbit');
+        const zoomScale = e.ctrlKey ? 0.06 : 0.012;
+        state.dist = clamp(state.dist + e.deltaY * zoomScale, 4.5, 21.0);
+        state.lastInteractMs = performance.now();
+      }, { passive: false });
+
+      window.__DEMO_STATE__ = state;
+      window.__STATS__ = { boulderCount, solidVoxelCount: solidCount, buildMs, volumeDims: [VX, VY, VZ] };
+      window.forceRenderNow = () => renderFrame(performance.now());
+
+      // Hide loader & start main loop
+      renderFrame(performance.now());
+      document.getElementById('loader').classList.add('hidden');
+      window.__READY__ = true;
+
+      let prevTs = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.08, (now - prevTs) / 1000);
+        prevTs = now;
+
+        const targetSun = state.targetMood === 'sunset' ? 1.0 : 0.0;
+        const targetBio = state.targetMood === 'bio' ? 1.0 : 0.0;
+        const k = clamp(dt * 4.2, 0, 1);
+        state.sunsetMix += (targetSun - state.sunsetMix) * k;
+        state.bioMix += (targetBio - state.bioMix) * k;
+
+        if (!state.frozen) {
+          state.loopTime = (state.loopTime + dt) % meta.duration;
+          scrub.value = String(state.loopTime);
+          timeReadout.textContent = `${state.loopTime.toFixed(2)}s`;
+        }
+
+        renderFrame(now);
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    init().catch((err) => {
+      console.error(err);
+      document.getElementById('loader-sub').textContent = `Error: ${err.message}`;
+      window.__ERROR__ = err.message;
+    });
+  </script>
+</body>
+</html>

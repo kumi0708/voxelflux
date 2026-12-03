@@ -1,22 +1,11 @@
-# 3D Micro-Voxel Coastal Waves — Interactive WebGL2 Demo
+# IMG_8416 — Video in Voxels
 
-**Live Demo:** https://ottershrine.github.io/coastal-voxels/
+`IMG_8416.MOV` の各フレーム全体を 96 × 54 個の色付きキューブに変換する WebGL シーンです。キューブの奥行きは画素の明るさと輪郭から変化させた視覚表現です。単眼動画から実際の3D形状を復元したものではありません。
 
-Turned a 10-second handheld Pixel 9 beach clip into an orbitable, relightable 3D micro-voxel ocean scene using pure Node + ffmpeg + WebGL2 (built with **Gemini Neon**, `$0.00` cloud compute, zero neural nets at runtime).
-
-## Bundle Contents
-- `index.html` — Self-contained WebGL2 3D DDA voxel raymarcher (`384×96×320` rock volume, brick accelerator, 3 lighting moods, instanced 3D spray cubes, HDR bloom, desktop + mobile touch orbit).
-- `data/meta.json` — Tracked camera pan/tilt, pre-sampled rock seeds, and sky cloud profile.
-- `data/waves_loop.bin.gz` — Compressed `96×54×70` seamless crashing-wave loop field (`< 1 MB` total data).
-
-## Run Locally
-```bash
-cd gamedev/demo-coastal-voxels
+```sh
 python3 -m http.server 8080
-# open http://localhost:8080
 ```
 
-## Instant Static Hosting (Zero Build Step)
-- **GitHub Pages:** Copy `demo-coastal-voxels/` to a repo root or `docs/` folder and enable GitHub Pages.
-- **Netlify Drop:** Drag the `demo-coastal-voxels/` folder directly onto https://app.netlify.com/drop.
-- **Cloudflare Pages:** Deploy `demo-coastal-voxels/` with no build command and output directory `.`.
+`http://localhost:8080/` を開いてください。ドラッグで回転、ホイールで拡大、ボタンで再生と奥行きを切り替えられます。GitHub Pages でも動作します。元の海岸デモは `coastal-original.html` と `data/` に残しています。
+
+ブラウザ向けに変換した動画は `assets/scene.mp4`、同梱の Three.js は `vendor/` にあります（MIT ライセンス）。
