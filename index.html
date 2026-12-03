@@ -1,44 +1,31 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VoxelFlux — Video in Voxels</title><style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090d14;color:#fff;font-family:system-ui,sans-serif}canvas{display:block;touch-action:none}.ui{position:fixed;left:20px;top:20px;pointer-events:none;text-shadow:0 2px 8px #000}.tag{color:#90e4e5;font-size:11px;letter-spacing:.2em;font-weight:700}h1{font-size:clamp(26px,4vw,48px);line-height:1;margin:10px 0}p{color:#d7dce1;font-size:13px;max-width:310px}.controls{position:fixed;left:20px;bottom:20px;display:flex;gap:8px}button{border:1px solid #ffffff55;background:#142235dd;color:#fff;padding:11px;border-radius:8px;cursor:pointer}.hint{position:fixed;right:20px;bottom:20px;color:#ddd;font-size:12px}#error{position:fixed;top:45%;left:15%;right:15%;text-align:center;background:#162333;padding:20px;border-radius:10px}#error[hidden]{display:none}@media(max-width:600px){.hint{top:20px;bottom:auto;max-width:110px}}
-</style></head><body><div class="ui"><div class="tag">VOXELFLUX / VIDEO → 3D</div><h1>VIDEO<br>IN VOXELS</h1><p>スクリーン・人物・手前の機材を奥行きのあるボクセルで表現</p></div><div class="controls"><button id="play">▶ 再生</button><button id="mode">▦ 奥行き: ON</button><button id="reset">↺ 視点を戻す</button></div><div class="hint">ドラッグで回転<br>ホイールで拡大</div><div id="error" hidden></div><video id="video" src="./assets/scene.mp4" muted loop playsinline preload="auto" style="display:none"></video>
+</style></head><body><div class="ui"><div class="tag">VOXELFLUX / VIDEO → 3D</div><h1>VIDEO<br>IN VOXELS</h1><p>ボクシングジムの15秒を、動く奥行き付きボクセルに変換</p></div><div class="controls"><button id="play">▶ 再生</button><button id="mode">▦ 奥行き: ON</button><button id="reset">↺ 視点を戻す</button></div><div class="hint">ドラッグで回転<br>ホイールで拡大</div><div id="error" hidden></div><video id="video" src="./assets/scene.mp4" muted loop playsinline preload="auto" style="display:none"></video>
 <script type="module">
 import * as T from './vendor/three.module.js';
 const video=document.getElementById('video'),error=document.getElementById('error');let renderer;
 try{renderer=new T.WebGLRenderer({antialias:true})}catch(e){error.hidden=false;error.textContent='WebGL 対応ブラウザで開いてください。';throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.setClearColor(0x090d14);document.body.prepend(renderer.domElement);
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,100);scene.add(new T.HemisphereLight(0xe5f5ff,0x49321d,1.25));const light=new T.DirectionalLight(0xffe8c7,1.0);light.position.set(-5,9,8);scene.add(light);
-// Each frame becomes a full 96×54 field of colored cubes. Depth is a visual relief estimate.
-const W=96,H=54,N=W*H,pixels=new T.InstancedMesh(new T.BoxGeometry(.109,.109,.30),[0x777777,0x888888,0xbbbbbb,0x555555,0xffffff,0x484848].map(c=>new T.MeshBasicMaterial({color:c})),N);pixels.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(pixels);const dummy=new T.Object3D(),color=new T.Color(),sample=document.createElement('canvas');sample.width=W;sample.height=H;const ctx=sample.getContext('2d',{willReadFrequently:true});let voxel=true,last=-1,depthData=null,backgroundData=null;
-function loadMap(url,assign){const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const context=c.getContext('2d',{willReadFrequently:true});context.drawImage(img,0,0,W,H);assign(context.getImageData(0,0,W,H).data);last=-1};img.src=url}
-loadMap('./assets/depth-map.png',data=>depthData=data);
-loadMap('./assets/background-median.png',data=>backgroundData=data);
+// A 10 fps monocular depth field positions every video voxel in 3D.
+const W=96,H=54,N=W*H,pixels=new T.InstancedMesh(new T.BoxGeometry(.11,.11,.22),[0x777777,0x888888,0xbbbbbb,0x555555,0xffffff,0x484848].map(c=>new T.MeshBasicMaterial({color:c})),N);pixels.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(pixels);const dummy=new T.Object3D(),color=new T.Color(),sample=document.createElement('canvas');sample.width=W;sample.height=H;const ctx=sample.getContext('2d',{willReadFrequently:true});let voxel=true,last=-1,depthFrames=null;
+fetch('./assets/depth-10fps.bin').then(r=>{if(!r.ok)throw Error('depth HTTP '+r.status);return r.arrayBuffer()}).then(buf=>{depthFrames=new Uint8Array(buf);if(depthFrames.length!==150*W*H)throw Error('深度データの長さが不正です');last=-1}).catch(e=>{error.hidden=false;error.textContent='深度データを読み込めません: '+e.message});
 function update(){
   if(video.readyState<2||video.currentTime===last)return;
   last=video.currentTime;ctx.drawImage(video,0,0,W,H);
   const data=ctx.getImageData(0,0,W,H).data;
+  const depthTime=Math.min(149,video.currentTime*10),f0=Math.floor(depthTime),f1=Math.min(149,f0+1),blend=depthTime-f0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const i=y*W+x,j=i*4,r=data[j]/255,g=data[j+1]/255,b=data[j+2]/255;
-    const nx=x/(W-1),ny=y/(H-1),insideScreen=nx>.14&&nx<.91&&ny<.75;
-    const inferred=depthData?depthData[j]/255:.5;
-    let z=-2.25+inferred*2.25;
-    if(insideScreen){
-      z=-.08;
-      const ellipse=Math.max(0,1-((nx-.49)/.23)**2-((ny-.52)/.32)**2);
-      const movement=backgroundData?(Math.abs(data[j]-backgroundData[j])+Math.abs(data[j+1]-backgroundData[j+1])+Math.abs(data[j+2]-backgroundData[j+2]))/765:0;
-      const darkShirt=ny>.4&&ny<.72&&r<.28&&g<.28&&b<.3;
-      const skin=r>g*1.15&&r>b*1.16&&r>.22&&r<.85;
-      z+=ellipse*(.35+Math.min(2.7,movement*5.0)+(darkShirt?.85:0)+(skin?.65:0));
-    }
-    // The real laptop is physically in front of the captured display.
-    if(nx>.39&&nx<.62&&ny>.73&&ny<.98)z=Math.max(z,2.6);
-    if(!voxel)z=0;
+    const d=depthFrames?depthFrames[f0*N+i]*(1-blend)+depthFrames[f1*N+i]*blend:128;
+    const z=voxel?-2.4+d/255*5.2:0;
     dummy.position.set((x-47.5)*.123,(26.5-y)*.123,z);
     dummy.scale.set(1,1,voxel?1:.22);dummy.updateMatrix();pixels.setMatrixAt(i,dummy.matrix);
     color.setRGB(Math.round(r*18)/18,Math.round(g*18)/18,Math.round(b*18)/18,T.SRGBColorSpace);pixels.setColorAt(i,color);
   }
   pixels.instanceMatrix.needsUpdate=true;pixels.instanceColor.needsUpdate=true;
 }
-let yaw=.62,pitch=.17,dist=16,drag=null;function reset(){yaw=.62;pitch=.17;dist=16}function frame(){requestAnimationFrame(frame);update();camera.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist);camera.lookAt(0,0,0);renderer.render(scene,camera)}frame();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+let yaw=.48,pitch=.15,dist=16,drag=null;function reset(){yaw=.48;pitch=.15;dist=16}function frame(){requestAnimationFrame(frame);update();camera.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist);camera.lookAt(0,0,0);renderer.render(scene,camera)}frame();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 const canvas=renderer.domElement;canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.006;pitch=Math.max(-.5,Math.min(.85,pitch+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY]});canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(8,Math.min(32,dist*Math.exp(e.deltaY*.001)))},{passive:false});
 document.getElementById('play').onclick=async e=>{if(video.paused){try{await video.play();e.currentTarget.textContent='Ⅱ 一時停止'}catch(err){error.hidden=false;error.textContent=err.message}}else{video.pause();e.currentTarget.textContent='▶ 再生'}};document.getElementById('mode').onclick=e=>{voxel=!voxel;last=-1;e.currentTarget.textContent='▦ 奥行き: '+(voxel?'ON':'OFF')};document.getElementById('reset').onclick=reset;video.addEventListener('error',()=>{error.hidden=false;error.textContent='動画を読み込めません。ローカルサーバー経由で開いてください。'});video.play().then(()=>document.getElementById('play').textContent='Ⅱ 一時停止').catch(()=>{});
 </script></body></html>

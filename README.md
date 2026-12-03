@@ -2,9 +2,9 @@
 
 **[▶ 動くサンプルを見る](https://kumi0708.github.io/voxelflux/)**
 
-`IMG_8416.MOV` を 96 × 54 個の動くボクセルとして表示する WebGL シーンです。前後の位置を分けて、スクリーン、スクリーン内の動く人物、手前のノート PC を斜めから見られるようにしました。ドラッグで回転、ホイールで拡大、ボタンで再生と奥行きを切り替えられます。
+`IMG_8036.MOV` の冒頭 15 秒を、96 × 54 個の動くボクセルとして表示する WebGL シーンです。各ボクセルの色は動画、前後の位置は 10 fps の推定深度データから取ります。ドラッグで回転、ホイールで拡大、ボタンで再生と奥行きを切り替えられます。
 
-深度マップは [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) で動画の一フレームから推定し、動画内の動きと手作業の領域指定を組み合わせています。スクリーンの映像は実際には平面なので、人物が前へ出る表現は演出です。単眼動画から正確な3D形状を復元したものではありません。
+深度は [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) で単眼動画から推定しました。人物、床、背景の距離感は見えますが、実際の3D形状や隠れた面を復元したものではありません。
 
 ## ローカルで見る
 
@@ -12,4 +12,4 @@
 python3 -m http.server 8080
 ```
 
-`http://localhost:8080/` を開いてください。元の海岸デモは `coastal-original.html` と `data/` に残しています。ブラウザ向け動画は `assets/scene.mp4`、Three.js は `vendor/` にあります（MIT ライセンス）。
+`http://localhost:8080/` を開いてください。元の海岸デモは `coastal-original.html` と `data/` に残しています。ブラウザ向け動画は `assets/scene.mp4`、推定深度は `assets/depth-10fps.bin`、Three.js は `vendor/` にあります（MIT ライセンス）。
