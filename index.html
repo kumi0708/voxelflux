@@ -1,23 +1,38 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VoxelFlux — Video in Voxels</title><style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090d14;color:#fff;font-family:system-ui,sans-serif}canvas{display:block;touch-action:none}.ui{position:fixed;left:20px;top:20px;pointer-events:none;text-shadow:0 2px 8px #000}.tag{color:#90e4e5;font-size:11px;letter-spacing:.2em;font-weight:700}h1{font-size:clamp(26px,4vw,48px);line-height:1;margin:10px 0}p{color:#d7dce1;font-size:13px;max-width:310px}.controls{position:fixed;left:20px;bottom:20px;display:flex;gap:8px}button{border:1px solid #ffffff55;background:#142235dd;color:#fff;padding:11px;border-radius:8px;cursor:pointer}.hint{position:fixed;right:20px;bottom:20px;color:#ddd;font-size:12px}#error{position:fixed;top:45%;left:15%;right:15%;text-align:center;background:#162333;padding:20px;border-radius:10px}#error[hidden]{display:none}@media(max-width:600px){.hint{top:20px;bottom:auto;max-width:110px}}
-</style></head><body><div class="ui"><div class="tag">VOXELFLUX / VIDEO → 3D</div><h1>VIDEO<br>IN VOXELS</h1><p>ボクシングジムの15秒を、動く奥行き付きボクセルに変換</p></div><div class="controls"><button id="play">▶ 再生</button><button id="mode">▦ 奥行き: ON</button><button id="reset">↺ 視点を戻す</button></div><div class="hint">ドラッグで回転<br>ホイールで拡大</div><div id="error" hidden></div><video id="video" src="./assets/scene.mp4" muted loop playsinline preload="auto" style="display:none"></video>
+
+#open-converter{background:#286a76;border-color:#6dcdda}#panel-backdrop{position:fixed;inset:0;background:#000a;z-index:8}#converter-panel{position:fixed;z-index:9;top:16px;right:16px;width:min(410px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:#14202d;border:1px solid #ffffff44;border-radius:16px;padding:18px;box-shadow:0 20px 60px #0009}#converter-panel[hidden],#panel-backdrop[hidden],#source-preview[hidden],#source-image[hidden],#range-controls[hidden],#download[hidden],#cancel-convert[hidden]{display:none}#converter-panel h2{margin:0 0 6px;font-size:21px}#converter-panel p{max-width:none;margin:0 0 14px;line-height:1.45}#converter-panel label{display:block;margin:12px 0 5px;font-size:13px;color:#e5eaee}#converter-panel input[type=file]{display:block;width:100%;font-size:12px;color:#ddd}#converter-panel input[type=range]{display:block;width:100%;accent-color:#74d9e5}#source-preview,#source-image{display:block;width:100%;max-height:170px;object-fit:contain;background:#050a10;border-radius:8px;margin:9px 0}#converter-panel .row{display:flex;justify-content:space-between;align-items:center;gap:8px}#converter-panel .times{font-size:12px;color:#a8dbe1}#converter-panel .buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#convert-status{min-height:35px;font-size:12px;color:#b9c9d3;line-height:1.4;margin-top:9px}#convert-progress{display:block;width:100%;height:9px;accent-color:#65d4e0}#download{display:inline-block;text-decoration:none;color:#061019;background:#8ce6e8;font-size:13px;font-weight:700;padding:11px;border-radius:8px;margin-top:9px}#close-converter{padding:5px 9px}#converter-panel .note{font-size:11px;color:#aab8c3;margin-top:12px}button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){#converter-panel{top:8px;right:8px;width:calc(100vw - 16px);max-height:calc(100vh - 16px)}.controls{max-width:calc(100% - 30px);flex-wrap:wrap}}
+</style></head><body><div class="ui"><div class="tag">VOXELFLUX / IMAGE + VIDEO → 3D</div><h1>SCENE<br>IN VOXELS</h1><p id="scene-caption">サンプル: ボクシングジムの15秒。画像や動画も変換できます。</p></div><div class="controls"><button id="play">▶ 再生</button><button id="mode">▦ 奥行き: ON</button><button id="reset">↺ 視点を戻す</button><button id="open-converter">＋ ボクセルに変換</button></div><div class="hint">ドラッグで回転<br>ホイールで拡大</div><div id="error" hidden></div><div id="panel-backdrop" hidden></div><section id="converter-panel" role="dialog" aria-modal="true" aria-label="ボクセルに変換" hidden><div class="row"><h2>ボクセルに変換</h2><button id="close-converter" aria-label="閉じる">×</button></div><p>動画か静止画を選択してください。動画は開始・終了を選んで最大 60 秒を変換できます。</p><label for="source-file">動画・静止画ファイル</label><input id="source-file" type="file" accept="video/*,image/*,.mov,.mp4,.webm,.jpg,.jpeg,.png,.webp"><video id="source-preview" controls muted playsinline hidden></video><img id="source-image" alt="選択した静止画" hidden><div id="range-controls" hidden><label for="range-start">開始 <span id="start-label" class="times">0:00.0</span></label><input id="range-start" type="range" min="0" step="0.1" value="0"><label for="range-end">終了 <span id="end-label" class="times">0:00.0</span></label><input id="range-end" type="range" min="0" step="0.1" value="0"><div class="times">選択範囲: <span id="length-label">0.0</span> 秒 / 最大 60 秒</div></div><div class="buttons"><button id="start-convert" disabled>変換してプレビュー</button><button id="cancel-convert" hidden>中止</button><button id="restore-sample">サンプルに戻す</button></div><progress id="convert-progress" max="100" value="0"></progress><div id="convert-status" role="status">動画か静止画を選んでください。</div><a id="download" hidden>ボクセルデータを保存 (.vxl)</a><label for="voxel-file">保存した .vxl を開く</label><input id="voxel-file" type="file" accept=".vxl,application/octet-stream"><p class="note">変換はこの端末内で行います。初回は深度モデルの取得に時間がかかります。動画はブラウザで再生できる形式を使ってください。</p></section><video id="video" src="./assets/scene.mp4" muted loop playsinline preload="auto" style="display:none"></video>
 <script type="module">
 import * as T from './vendor/three.module.js';
+import { attachConverter } from './converter.js';
 const video=document.getElementById('video'),error=document.getElementById('error');let renderer;
 try{renderer=new T.WebGLRenderer({antialias:true})}catch(e){error.hidden=false;error.textContent='WebGL 対応ブラウザで開いてください。';throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.setClearColor(0x090d14);document.body.prepend(renderer.domElement);
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,100);scene.add(new T.HemisphereLight(0xe5f5ff,0x49321d,1.25));const light=new T.DirectionalLight(0xffe8c7,1.0);light.position.set(-5,9,8);scene.add(light);
 // A 10 fps monocular depth field positions every video voxel in 3D.
-const W=96,H=54,N=W*H,pixels=new T.InstancedMesh(new T.BoxGeometry(.11,.11,.22),[0x777777,0x888888,0xbbbbbb,0x555555,0xffffff,0x484848].map(c=>new T.MeshBasicMaterial({color:c})),N);pixels.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(pixels);const dummy=new T.Object3D(),color=new T.Color(),sample=document.createElement('canvas');sample.width=W;sample.height=H;const ctx=sample.getContext('2d',{willReadFrequently:true});let voxel=true,last=-1,depthFrames=null;
+const W=96,H=54,N=W*H,pixels=new T.InstancedMesh(new T.BoxGeometry(.11,.11,.22),[0x777777,0x888888,0xbbbbbb,0x555555,0xffffff,0x484848].map(c=>new T.MeshBasicMaterial({color:c})),N);pixels.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(pixels);const dummy=new T.Object3D(),color=new T.Color(),sample=document.createElement('canvas');sample.width=W;sample.height=H;const ctx=sample.getContext('2d',{willReadFrequently:true});let voxel=true,last=-1,depthFrames=null,custom=null,customStart=0,customOffset=0,customPlaying=false;
 fetch('./assets/depth-10fps.bin').then(r=>{if(!r.ok)throw Error('depth HTTP '+r.status);return r.arrayBuffer()}).then(buf=>{depthFrames=new Uint8Array(buf);if(depthFrames.length!==150*W*H)throw Error('深度データの長さが不正です');last=-1}).catch(e=>{error.hidden=false;error.textContent='深度データを読み込めません: '+e.message});
+function customTime(){
+  if(!custom||custom.count===1)return 0;
+  return customPlaying?((performance.now()-customStart)/1000)%custom.duration:customOffset;
+}
 function update(){
-  if(video.readyState<2||video.currentTime===last)return;
-  last=video.currentTime;ctx.drawImage(video,0,0,W,H);
-  const data=ctx.getImageData(0,0,W,H).data;
-  const depthTime=Math.min(149,video.currentTime*10),f0=Math.floor(depthTime),f1=Math.min(149,f0+1),blend=depthTime-f0;
+  let data=null,frame=0,time=0;
+  if(custom){
+    time=customTime();frame=Math.min(custom.count-1,Math.floor(time*custom.fps));
+    if(frame===last)return;
+    last=frame;data=custom.bytes;
+  }else{
+    if(video.readyState<2||video.currentTime===last)return;
+    last=video.currentTime;time=video.currentTime;
+    ctx.drawImage(video,0,0,W,H);data=ctx.getImageData(0,0,W,H).data;
+  }
+  const depthTime=Math.min(149,time*10),f0=Math.floor(depthTime),f1=Math.min(149,f0+1),blend=depthTime-f0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    const i=y*W+x,j=i*4,r=data[j]/255,g=data[j+1]/255,b=data[j+2]/255;
-    const d=depthFrames?depthFrames[f0*N+i]*(1-blend)+depthFrames[f1*N+i]*blend:128;
+    const i=y*W+x,j=custom?16+(frame*N+i)*4:i*4;
+    const r=data[j]/255,g=data[j+1]/255,b=data[j+2]/255;
+    const d=custom?data[j+3]:(depthFrames?depthFrames[f0*N+i]*(1-blend)+depthFrames[f1*N+i]*blend:128);
     const z=voxel?-2.4+d/255*5.2:0;
     dummy.position.set((x-47.5)*.123,(26.5-y)*.123,z);
     dummy.scale.set(1,1,voxel?1:.22);dummy.updateMatrix();pixels.setMatrixAt(i,dummy.matrix);
@@ -27,5 +42,34 @@ function update(){
 }
 let yaw=.48,pitch=.15,dist=16,drag=null;function reset(){yaw=.48;pitch=.15;dist=16}function frame(){requestAnimationFrame(frame);update();camera.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist);camera.lookAt(0,0,0);renderer.render(scene,camera)}frame();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 const canvas=renderer.domElement;canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.006;pitch=Math.max(-.5,Math.min(.85,pitch+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY]});canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(8,Math.min(32,dist*Math.exp(e.deltaY*.001)))},{passive:false});
-document.getElementById('play').onclick=async e=>{const button=e.currentTarget;if(video.paused){try{await video.play();button.textContent='Ⅱ 一時停止'}catch(err){error.hidden=false;error.textContent=err.message}}else{video.pause();button.textContent='▶ 再生'}};document.getElementById('mode').onclick=e=>{voxel=!voxel;last=-1;e.currentTarget.textContent='▦ 奥行き: '+(voxel?'ON':'OFF')};document.getElementById('reset').onclick=reset;video.addEventListener('error',()=>{error.hidden=false;error.textContent='動画を読み込めません。ローカルサーバー経由で開いてください。'});video.play().then(()=>document.getElementById('play').textContent='Ⅱ 一時停止').catch(()=>{});
+const playButton=document.getElementById('play');
+playButton.onclick=async()=>{
+  if(custom){
+    if(custom.count===1)return;
+    if(customPlaying){customOffset=customTime();customPlaying=false;playButton.textContent='▶ 再生'}
+    else{customStart=performance.now()-customOffset*1000;customPlaying=true;playButton.textContent='Ⅱ 一時停止'}
+    return;
+  }
+  if(video.paused){try{await video.play();playButton.textContent='Ⅱ 一時停止'}catch(err){error.hidden=false;error.textContent=err.message}}
+  else{video.pause();playButton.textContent='▶ 再生'}
+};
+document.getElementById('mode').onclick=e=>{voxel=!voxel;last=-1;e.currentTarget.textContent='▦ 奥行き: '+(voxel?'ON':'OFF')};
+document.getElementById('reset').onclick=reset;
+video.addEventListener('error',()=>{if(!custom){error.hidden=false;error.textContent='サンプル動画を読み込めません。ローカルサーバー経由で開いてください。'}});
+video.play().then(()=>playButton.textContent='Ⅱ 一時停止').catch(()=>{});
+attachConverter({
+  onPreview(result){
+    custom=result;customOffset=0;customStart=performance.now();customPlaying=result.count>1;
+    document.getElementById('scene-caption').textContent=result.name+' をボクセル化';
+    video.pause();last=-1;playButton.disabled=result.count===1;
+    playButton.textContent=result.count===1?'静止画':'Ⅱ 一時停止';
+    error.hidden=true;
+  },
+  onSample(){
+    custom=null;customPlaying=false;customOffset=0;last=-1;playButton.disabled=false;
+    document.getElementById('scene-caption').textContent='サンプル: ボクシングジムの15秒。画像や動画も変換できます。';
+    video.currentTime=0;video.play().then(()=>playButton.textContent='Ⅱ 一時停止').catch(()=>playButton.textContent='▶ 再生');
+    error.hidden=true;
+  }
+});
 </script></body></html>
