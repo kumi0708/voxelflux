@@ -4,6 +4,10 @@
 
 VoxelFlux is a web app that converts videos and still images into orbitable voxel scenes. The public sample uses the first 15 seconds of `IMG_8036.MOV`. Estimated depth separates people, floor, and walls while voxel colors and positions change with the video.
 
+![A boxing-gym video rendered as voxels in VoxelFlux](assets/voxel-scene.jpg)
+
+This is a capture of the [live demo](https://kumi0708.github.io/voxelflux/). Drag the scene to inspect its estimated depth.
+
 ## Convert your own video or image
 
 1. Click **“＋ ボクセルに変換”** and choose a video or still image.
@@ -28,10 +32,27 @@ Open the page in a browser with WebGL support.
 
 ## How it works and limitations
 
-- The sample renders a 96 × 54 voxel grid. Colors come from the video; front-to-back positions use relative depth estimated every 0.1 seconds with [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf).
+- The renderer uses a **96 × 54 grid (5,184 voxels)**. Colors come from the media; front-to-back positions use relative depth from [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small).
+- The public sample loads its video and precomputed depth separately. Depth contains **150 frames at 10 fps**; adjacent frames are linearly interpolated during playback. Viewing the sample does not download the depth model.
 - Uploaded video segments are converted at **5 fps**. A still image produces one estimated depth frame. The browser downloads the model when needed and runs inference on the device.
 - Depth is a **relative estimate, not a measured distance**. A single camera cannot recover hidden surfaces or exact 3D geometry, so gaps may be visible from oblique angles.
 - Input images retain their aspect ratio within the 96 × 54 canvas; unused space is filled with a dark color.
+
+### Conversion pipeline
+
+```text
+Video/image → browser decode → fit to 384×216 → depth inference
+                           ↘ fit to 96×54 → RGB sampling
+              map depth to 96×54 → RGB + depth → .vxl / 3D preview
+```
+
+Video frames are sampled every 0.2 seconds, at `(frame index + 0.5) / 5` seconds from the selected start, capped at the selected end. A 60-second selection yields at most **300 frames**. The same source frame is drawn into separate canvases for depth estimation and color sampling, preserving its aspect ratio. [Transformers.js](https://huggingface.co/docs/transformers.js/index) runs the quantized (`q8`) model in the browser. Each output depth pixel is mapped to the center of a voxel cell and stored with its RGB values. The original media is not stored in `.vxl`.
+
+### 3D rendering
+
+[Three.js](https://threejs.org/) draws one box geometry 5,184 times with `InstancedMesh`. X and Y come from the grid; Z is `-2.4 + depth / 255 × 5.2`, where `0` is far and `255` is near. RGB values are rounded to 18 levels per channel for a visible voxel texture. Dragging changes camera angles; the wheel changes camera distance. Turning depth off sets all Z positions to `0` and makes the boxes thinner.
+
+At the maximum segment length, a `.vxl` file is `16 + 300 × 96 × 54 × 4 = 6,220,816` bytes (about **5.9 MiB**). Conversion runs depth inference for every sampled frame, so processing time varies by device and browser. Results stay in browser memory until downloaded; there is no automatic cloud storage.
 
 ## `.vxl` file format
 
@@ -55,6 +76,7 @@ Open <http://localhost:8080/>. Opening `index.html` directly as a file may preve
 | `converter.js` | Media loading, segment selection, conversion, and `.vxl` import/export |
 | `assets/scene.mp4` | 15-second public sample clip |
 | `assets/depth-10fps.bin` | 150 frames of 8-bit depth for the sample |
+| `assets/voxel-scene.jpg` | Demo capture shown in the README |
 | `vendor/` | Three.js, browser depth inference bundle, and licenses |
 | `coastal-original.html`, `data/` | Original coastal demo from the upstream fork |
 
